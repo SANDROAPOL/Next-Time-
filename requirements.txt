@@ -1,10 +1,18 @@
-# Servidor + bandeja web
+# Base de datos central (Supabase / PostgreSQL) y configuración
+psycopg[binary]>=3.1
+python-dotenv>=1.0
+
+# Servidor API opcional + bandeja web
 fastapi>=0.110
 uvicorn>=0.29
-# Agente local
+
+# Agente local Windows RDP + UI nativa + bandeja de sistema
 requests>=2.31
 psutil>=5.9
 cryptography>=42
-# Pruebas
+pystray>=0.19
+Pillow>=10.0
+
+# Pruebas automatizadas
 pytest>=8
 httpx>=0.27

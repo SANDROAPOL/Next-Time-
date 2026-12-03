@@ -27,6 +27,10 @@ class BaseCollector:
     def idle_seconds(self) -> float:  # pragma: no cover - interfaz
         raise NotImplementedError
 
+    def session_paused(self) -> bool:
+        """Indica si la sesión de usuario está bloqueada o desconectada (p. ej. RDP)."""
+        return False
+
 
 def get_collector(browser_bridge=None) -> BaseCollector:
     if sys.platform.startswith("win"):
