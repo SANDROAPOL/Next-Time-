@@ -10,6 +10,7 @@ from datetime import date
 from typing import Any, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -23,13 +24,27 @@ from .db import (
     init_db,
     insert_id,
     load_clients,
+    load_learned_rules,
     load_users,
     tx,
 )
 
 WEB_DIR = os.path.join(os.path.dirname(__file__), "..", "web")
+SPA_INDEX = os.path.join(WEB_DIR, "spa", "index.html")
 
 app = FastAPI(title="Time Tracker – Despacho", version="2.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost:8000",
+        "http://127.0.0.1:8000",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 conn: Any = None
 _active_db_key: str | None = None
@@ -478,9 +493,18 @@ def report(date_from: str, date_to: str, user_id: Optional[int] = None, user=Dep
     return S.report(db, date_from, date_to, user_id=user_id)
 
 
+@app.get("/api/learned-rules")
+def learned_rules(user=Depends(current_user), db=Depends(get_db)):
+    rules = list(load_learned_rules(db).values())
+    rules.sort(key=lambda r: (-int(r.get("confidence_hits", 0)), int(r.get("id", 0))))
+    return rules
+
+
 # ---------------------------------------------------------------- web
 @app.get("/")
 def index():
+    if os.path.isfile(SPA_INDEX):
+        return FileResponse(SPA_INDEX)
     return FileResponse(os.path.join(WEB_DIR, "index.html"))
 
 

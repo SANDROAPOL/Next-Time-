@@ -2,6 +2,7 @@ import type { ApiErrorPayload, ApiRequestOptions } from '../types/api'
 import { useToastStore } from '../store/toastStore'
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
+const TOKEN_STORAGE_KEY = 'tempo-user-token'
 
 export class ApiError extends Error {
   readonly status: number
@@ -10,6 +11,14 @@ export class ApiError extends Error {
     super(message)
     this.name = 'ApiError'
     this.status = status
+  }
+}
+
+function getActiveToken(): string {
+  try {
+    return localStorage.getItem(TOKEN_STORAGE_KEY) || ''
+  } catch {
+    return ''
   }
 }
 
@@ -32,6 +41,14 @@ export async function apiRequest<T>(
   let response: Response
   const requestHeaders = new Headers(headers)
   if (!requestHeaders.has('Accept')) requestHeaders.set('Accept', 'application/json')
+
+  const token = getActiveToken()
+  if (token && !requestHeaders.has('Authorization')) {
+    requestHeaders.set('Authorization', `Bearer ${token}`)
+  }
+  if (typeof requestOptions.body === 'string' && !requestHeaders.has('Content-Type')) {
+    requestHeaders.set('Content-Type', 'application/json')
+  }
 
   try {
     response = await fetch(endpoint, {

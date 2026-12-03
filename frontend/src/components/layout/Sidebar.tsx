@@ -5,19 +5,11 @@ import {
   Clock3,
   Command,
   LayoutDashboard,
-  ListTodo,
   Settings2,
   X,
 } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
-
-const primaryLinks = [
-  { label: 'Panel', to: '/', icon: LayoutDashboard },
-  { label: 'Proyectos', to: '/projects', icon: BriefcaseBusiness },
-  { label: 'Tareas', to: '/tasks', icon: ListTodo },
-  { label: 'Historial', to: '/history', icon: Clock3 },
-  { label: 'Reportes', to: '/reports', icon: BarChart3 },
-]
+import { useSessionStore } from '../../store/sessionStore'
 
 interface SidebarProps {
   collapsed: boolean
@@ -26,12 +18,41 @@ interface SidebarProps {
   onMobileClose: () => void
 }
 
+function initialsFor(name?: string): string {
+  if (!name) return 'TT'
+  const parts = name.trim().split(/\s+/)
+  return parts
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('') || 'TT'
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  contador: 'Contador',
+  coordinador: 'Coordinador',
+  admin: 'Administrador',
+}
+
 export function Sidebar({
   collapsed,
   mobileOpen,
   onCollapse,
   onMobileClose,
 }: SidebarProps) {
+  const currentUser = useSessionStore((state) => state.currentUser)
+  const role = currentUser?.role || 'contador'
+
+  const primaryLinks = [
+    { label: 'Mi Día', to: '/', icon: LayoutDashboard },
+    { label: 'Clientes', to: '/projects', icon: BriefcaseBusiness },
+    ...(role === 'coordinador' || role === 'admin'
+      ? [{ label: 'Auditoría', to: '/history', icon: Clock3 }]
+      : []),
+    ...(role === 'admin'
+      ? [{ label: 'Reportes', to: '/reports', icon: BarChart3 }]
+      : []),
+  ]
+
   return (
     <>
       {mobileOpen && (
@@ -108,10 +129,10 @@ export function Sidebar({
 
         {!collapsed && (
           <div className="sidebar-footer">
-            <span className="sidebar-avatar">TT</span>
+            <span className="sidebar-avatar">{initialsFor(currentUser?.name)}</span>
             <span className="sidebar-user">
-              <strong>Tu espacio</strong>
-              <small>Conexión local</small>
+              <strong>{currentUser?.name || 'Cargando…'}</strong>
+              <small>{ROLE_LABELS[role] || role}</small>
             </span>
           </div>
         )}
