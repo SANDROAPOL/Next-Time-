@@ -45,11 +45,18 @@ export function PanelPage() {
 
   const totals = day?.totals
   const pendingDead = day?.dead_times.length ?? 0
-  const top = (day?.blocks ?? [])
-    .filter((b) => b.status !== 'discarded')
-    .sort((a, b) => b.total_seconds - a.total_seconds)
+  // tiempo de hoy por cliente (sumando todos sus procesos)
+  const byClient = new Map<string, number>()
+  for (const b of day?.blocks ?? []) {
+    if (b.status === 'discarded') continue
+    const k = b.client_name || 'Sin cliente'
+    byClient.set(k, (byClient.get(k) || 0) + b.total_seconds)
+  }
+  const top = Array.from(byClient.entries())
+    .map(([name, seconds]) => ({ name, seconds }))
+    .sort((a, b) => b.seconds - a.seconds)
     .slice(0, 4)
-  const max = Math.max(1, ...top.map((b) => b.total_seconds))
+  const max = Math.max(1, ...top.map((b) => b.seconds))
 
   const state = !status ? null : status.paused ? 'Pausado' : status.idle ? 'Fuera de la computadora' : status.tracking ? 'Registrando' : 'Esperando actividad'
 
@@ -88,13 +95,13 @@ export function PanelPage() {
       {top.length > 0 && (
         <ul className="panel-clients">
           {top.map((b) => (
-            <li key={b.id}>
+            <li key={b.name}>
               <div>
-                <span>{b.client_name || 'Sin cliente'}</span>
-                <small>{formatHM(b.total_seconds)}</small>
+                <span>{b.name}</span>
+                <small>{formatHM(b.seconds)}</small>
               </div>
               <div className="site-bar">
-                <span style={{ width: `${(b.total_seconds / max) * 100}%` }} />
+                <span style={{ width: `${(b.seconds / max) * 100}%` }} />
               </div>
             </li>
           ))}

@@ -365,7 +365,7 @@ export function WorkspacePage() {
       ) : !dayData ? (
         <GlassCard padding="lg">
           <EmptyState
-            description="Asegúrate de que el servidor FastAPI esté corriendo en el puerto 8000."
+            description="No se pudo leer tu día. Revisa la conexión e intenta de nuevo."
             icon={<Clock3 size={24} />}
             title="Sin datos disponibles"
           />
@@ -558,7 +558,7 @@ export function WorkspacePage() {
 
             {blocks.length === 0 ? (
               <EmptyState
-                description="No hay actividad registrada para esta fecha. Puedes agregar tiempo manual o correr demo/simulate_day.py."
+                description="Todavía no hay actividad en esta fecha. El agente la irá registrando; también puedes agregar tiempo manual."
                 icon={<Clock3 size={24} />}
                 title="Sin bloques en este día"
               />

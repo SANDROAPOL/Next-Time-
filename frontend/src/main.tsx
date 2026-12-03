@@ -5,10 +5,14 @@ import App from './App'
 import './styles/global.css'
 import './styles/next-time.css'
 
-createRoot(document.getElementById('root')!).render(
+import { initRuntime } from './services/runtime'
+
+void initRuntime().finally(() =>
+  createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <HashRouter>
       <App />
     </HashRouter>
   </StrictMode>,
+  ),
 )

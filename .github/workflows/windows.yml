@@ -1,0 +1,64 @@
+name: Next Time · Windows
+
+on:
+  push:
+    branches: [tauri]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pruebas del motor y del agente en Windows
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test -p nt-core -p nt-agent 2>&1 | tee test.log
+
+      - name: Dependencias del frontend
+        working-directory: frontend
+        run: npm ci
+
+      - name: Compilar la app y el instalador
+        shell: bash
+        working-directory: frontend
+        run: |
+          set -o pipefail
+          npx tauri build 2>&1 | tee ../build.log
+
+      - name: Servidor central (nt-server.exe)
+        shell: bash
+        run: cargo build --release -p nt-server
+
+      - name: Publicar en la release "tauri-latest"
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tauri-latest
+          name: Next Time (rama tauri, compilación automática)
+          prerelease: true
+          body: |
+            Compilación automática de la rama `tauri` (commit ${{ github.sha }}).
+            * `Next Time_*_x64-setup.exe`: instalador para cada usuario de Windows.
+            * `Next Time_*_x64_es-ES.msi`: instalador MSI.
+            * `nt-server.exe`: servidor central opcional del despacho.
+            * `test.log` y `build.log`: bitácoras de pruebas y compilación.
+          files: |
+            target/release/bundle/nsis/*.exe
+            target/release/bundle/msi/*.msi
+            target/release/nt-server.exe
+            test.log
+            build.log

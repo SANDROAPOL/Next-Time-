@@ -1,3 +1,54 @@
+# Next Time — Time Tracker para despachos contables (Rust + Tauri)
+
+> **Rama `tauri`**: el motor, la base de datos, la API y el agente están reescritos en **Rust**,
+> y el frontend React de la rama `panel` corre dentro de una app de escritorio **Tauri**.
+> El código Python (`core/`, `server/`, `agent/`) se conserva como referencia; los resultados del
+> clasificador en Rust se comparan contra Python en las pruebas.
+
+## Qué hay
+
+| Carpeta | Qué es |
+| :--- | :--- |
+| `crates/nt-core` | Motor: SQLite **o** PostgreSQL/Supabase con el mismo SQL, clasificador (niveles 1-5), englobe, tiempos muertos, Corte de Día, 3 roles, login, reuniones, páginas/apps, rentabilidad y la API HTTP (axum). |
+| `crates/nt-agent` | Agente: ventana activa, proceso, URL del navegador (UI Automation), ruta de Excel/Word (COM), inactividad, RDP desconectado/bloqueado, cola **cifrada AES-256-GCM** con llave protegida por **DPAPI**, sincronización directa o por HTTP. |
+| `crates/nt-server` | Servidor opcional del despacho (`nt-server.exe`): API + panel web para todo el equipo. |
+| `frontend/` | React (diseño de `panel`) + `frontend/src-tauri` (app de escritorio). |
+
+## La app de escritorio
+
+* Se instala por usuario de Windows (`Next Time_x.y.z_x64-setup.exe`) y arranca con Windows junto al reloj.
+* **Login con correo y contraseña**; al entrar, el agente empieza a registrar a ese usuario.
+* **Icono junto al reloj**: clic = panel compacto (hoy, por cliente, reunión, pausar); menú = abrir, pausar, iniciar con Windows, salir.
+* **Aviso de inactividad** al regresar: reunión con un cliente / seguí con lo mismo / no fue trabajo.
+* **Corte de Día** pendiente: abre la ventana completa al día siguiente.
+* En servidores RDP cada sesión usa su propia API local (puerto aleatorio) y su propia cola cifrada.
+
+Configuración en `%APPDATA%\mx.nexttime.app\config.json`:
+
+```json
+{ "database_url": null, "server_url": null }
+```
+
+* Vacío: base SQLite local en esa carpeta (funciona sin internet).
+* `database_url`: `postgresql://…` de Supabase (lo que decidió el equipo).
+* `server_url`: `https://servidor-del-despacho` con `nt-server` → **la contraseña de la base no viaja en el .exe**.
+
+Usuarios demo (contraseña `NextTime123!`): `ana@despacho.mx` (contador), `carlos@despacho.mx` (coordinador), `admin@despacho.mx` (admin).
+
+## Compilar
+
+```bash
+cargo test -p nt-core -p nt-agent          # 40 pruebas (incluye paridad con Python)
+NT_TEST_PG=postgresql://... cargo test -p nt-core --test engine -- --test-threads=1   # mismas pruebas en PostgreSQL
+cd frontend && npm ci && npx tauri build   # instalador (Windows)
+cargo run -p nt-server -- --db timetracker.db --web frontend/dist --demo   # servidor + panel web con día de ejemplo
+```
+
+Cada push a la rama `tauri` compila en Windows con GitHub Actions y publica el instalador en la
+release **`tauri-latest`** (`.github/workflows/windows.yml`).
+
+---
+
 # Time Tracker — Agente Compilado Windows RDP + Supabase + Conciliación Diaria
 
 Módulo **Time Tracker** autónomo para despachos contables en entornos **Windows Server / Escritorio Remoto (RDP)** multiusuario:

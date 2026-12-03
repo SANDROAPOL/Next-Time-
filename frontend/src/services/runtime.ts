@@ -2,12 +2,18 @@
 export const isDesktop: boolean =
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in (window as unknown as Record<string, unknown>)
 
-/** Puerto de la API embebida en la app de escritorio. */
-export const DESKTOP_API_PORT = 47611
+/**
+ * Dirección de la API. En el navegador es relativa (`/api`); en la app de escritorio la da
+ * la propia app (puerto local aleatorio por sesión de Windows, o un servidor central).
+ */
+export let API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL || '/api'
 
-export const API_BASE_URL: string = isDesktop
-  ? `http://127.0.0.1:${DESKTOP_API_PORT}/api`
-  : import.meta.env.VITE_API_BASE_URL || '/api'
+/** Debe terminar antes de la primera llamada a la API. */
+export async function initRuntime(): Promise<void> {
+  if (!isDesktop) return
+  const { invoke } = await import('@tauri-apps/api/core')
+  API_BASE_URL = await invoke<string>('api_base')
+}
 
 /** Llama un comando de la app de escritorio; en el navegador no hace nada. */
 export async function desktop<T = unknown>(command: string, args?: Record<string, unknown>): Promise<T | undefined> {
