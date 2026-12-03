@@ -16,7 +16,8 @@ impl WindowInfo {
     }
 }
 
-pub trait Collector: Send {
+/// No exige `Send`: los objetos COM de Windows viven en el hilo del agente que los crea.
+pub trait Collector {
     /// Ventana en primer plano (None si no hay, p. ej. escritorio vacío o pantalla bloqueada).
     fn foreground(&mut self) -> Option<WindowInfo>;
     /// Segundos desde la última entrada de teclado/ratón.
