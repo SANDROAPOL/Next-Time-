@@ -6,7 +6,7 @@
 
 ```bash
 pip install -r requirements.txt
-python3 -m pytest -q      # 40 pasan, 2 fallan (ambas en tests/test_agent_rdp_offline.py)
+python3 -m pytest -q      # 53 pasan (rama mejoras-contadores)
 ```
 
 ## ✅ Terminado
@@ -24,7 +24,7 @@ python3 -m pytest -q      # 40 pasan, 2 fallan (ambas en tests/test_agent_rdp_of
 
 El trabajador que hacía esta parte se quedó sin cuota a medio camino. **El código existe y compila**, pero no se verificó.
 
-### 1. Corregir 2 tests que fallan (`tests/test_agent_rdp_offline.py`)
+### 1. ✅ Corregidos los 2 tests que fallaban (`tests/test_agent_rdp_offline.py`)
 
 - **`test_idle_popup_cli_flag_no_fork_bomb`**: la prueba simula el modo compilado (`sys.frozen`) y termina ejecutando de verdad `C:\Program Files\TimeTracker\TimeTracker.exe` (`FileNotFoundError` en Linux). Hay que hacer *mock* de `subprocess.run` en el test, o separar la construcción del comando de su ejecución en `agent/agent.py`.
 - **`test_rdp_microcut_recoverable_and_overnight_cutoff_with_day_cut`** (línea 339): después de un corte de más de 4 h, la cola de `idle` queda en 0 cuando se esperaba 1. Probablemente el corte nocturno descarta también el `idle` recuperable que ya estaba en la cola, o el test no considera una sincronización intermedia. Hay que decidir cuál es el comportamiento correcto y ajustar `agent/agent.py` o el test.
@@ -49,7 +49,7 @@ El trabajador que hacía esta parte se quedó sin cuota a medio camino. **El có
 ## Pendientes de decisión (no implementados)
 
 1. **Credenciales de Supabase en el `.exe`**: hoy cada sesión se conecta directo a Supabase, así que la cadena de conexión queda dentro del equipo. Lo seguro es un usuario de Postgres con permisos mínimos y/o RLS, o pasar por la API de `server/main.py`.
-2. **Login real**: los usuarios se identifican con tokens de demostración (`demo-ana`, `demo-carlos`, `demo-admin`).
+2. ~~**Login real**~~: hecho en la rama `mejoras-contadores` (correo + contraseña). Los tokens demo siguen sirviendo para el agente.
 3. **Integración con el sistema principal del despacho** (usuarios y clientes): se acordó dejarla para después.
 4. **Instalador** (`.msi`/NSIS), arranque automático por sesión y watchdog opcional en la Sesión 0.
 5. `web/index.html` sigue existiendo, pero ya no es la interfaz principal: decidan si lo eliminan o lo conservan como respaldo.

@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from core import classifier as C
@@ -78,7 +78,10 @@ class UIController:
 
         token = str(self.cfg.get("token") or "").strip()
         fixed_user = get_user_by_token(self.conn, token) if token else None
-        self.can_switch_user = bool(self.cfg.get("autonomous_mode")) or (fixed_user is None)
+        # Sin token fijo se pide correo y contraseña. El selector libre de usuarios solo existe
+        # si se activa a propósito `autonomous_mode` (demo), porque permitía entrar como admin.
+        self.can_switch_user = bool(self.cfg.get("autonomous_mode"))
+        self.needs_login = fixed_user is None and not self.can_switch_user
         users = load_users(self.conn, only_active=True)
         if fixed_user is not None:
             self.user = fixed_user
@@ -99,6 +102,36 @@ class UIController:
     def list_users(self) -> list[dict]:
         return load_users(self.conn, only_active=True)
 
+    def login(self, email: str, password: str) -> dict:
+        with tx(self.conn):
+            res = S.login(self.conn, email, password)
+        self.user = get_user_by_id(self.conn, res["user"]["id"])
+        self.needs_login = False
+        pending = self.get_pending_cut_days()
+        self.selected_day = pending[0] if pending else (self.today or date.today().isoformat())
+        return self.user
+
+    # ------------------------------------------------------------ Reuniones
+    def current_meeting(self) -> dict | None:
+        return S.running_meeting(self.conn, self.user["id"])
+
+    def start_meeting(self, client_id: int | None, notes: str = "", process: str = C.LLAMADAS) -> dict:
+        with tx(self.conn):
+            return S.start_meeting(self.conn, self.user["id"], client_id, process, notes)
+
+    def stop_meeting(self, client_id: Any = S._UNSET, notes: str | None = None) -> dict:
+        with tx(self.conn):
+            return S.stop_meeting(self.conn, self.user["id"], client_id=client_id, notes=notes)
+
+    # ------------------------------------------------------------ Páginas y apps
+    def sites(self, date_from: str, date_to: str, user_id: int | None = None, everyone: bool = False) -> list[dict]:
+        return S.sites(self.conn, self.user, date_from, date_to, user_id=user_id, everyone=everyone, today=self.today)
+
+    def client_profitability(self, date_from: str, date_to: str) -> list[dict]:
+        if self.user["role"] != "admin":
+            raise S.OpError("Sólo administradores pueden consultar rentabilidad y costos", 403)
+        return S.profitability(self.conn, date_from, date_to)
+
     def switch_user(self, user_id: int) -> dict:
         if not self.can_switch_user:
             raise S.OpError("El cambio de usuario está deshabilitado cuando hay token fijo", 403)
@@ -111,7 +144,7 @@ class UIController:
         return self.user
 
     def visible_tabs(self) -> list[str]:
-        tabs = ["mi_track"]
+        tabs = ["mi_track", "sitios"]
         if self.user["role"] in ("coordinador", "admin"):
             tabs.append("auditoria")
         if self.user["role"] == "admin":
@@ -314,6 +347,7 @@ class UIController:
         paths: list[str],
         keywords: list[str],
         active: bool = True,
+        hourly_rate: float | None = None,
     ) -> dict:
         if self.user["role"] != "admin":
             raise S.OpError("Sólo administradores pueden editar el catálogo de clientes", 403)
@@ -344,8 +378,56 @@ class UIController:
                     vals + (int(client_id),),
                 )
                 cid = int(client_id)
+            if hourly_rate is not None:
+                if hourly_rate < 0:
+                    raise S.OpError("La tarifa no puede ser negativa", 400)
+                self.conn.execute("UPDATE clients SET hourly_rate = ? WHERE id = ?", (float(hourly_rate), cid))
             reclassified = S.reclassify_pending(self.conn)
         return {"id": cid, "reclassified_events": reclassified}
+
+
+def _login_window(root: Any, ctrl: UIController) -> bool:
+    """Pide correo y contraseña. Devuelve True si inició sesión."""
+    import tkinter as tk
+    from tkinter import ttk
+
+    root.withdraw()
+    win = tk.Toplevel(root)
+    win.title("Time Tracker · Iniciar sesión")
+    win.geometry("360x250")
+    win.resizable(False, False)
+    frm = ttk.Frame(win, padding=20)
+    frm.pack(fill="both", expand=True)
+    ttk.Label(frm, text="⏱ Time Tracker", font=("Segoe UI", 14, "bold")).pack(anchor="w")
+    ttk.Label(frm, text="Correo").pack(anchor="w", pady=(12, 0))
+    email_v = tk.StringVar()
+    e1 = ttk.Entry(frm, textvariable=email_v)
+    e1.pack(fill="x")
+    ttk.Label(frm, text="Contraseña").pack(anchor="w", pady=(8, 0))
+    pw_v = tk.StringVar()
+    ttk.Entry(frm, textvariable=pw_v, show="•").pack(fill="x")
+    err_v = tk.StringVar()
+    ttk.Label(frm, textvariable=err_v, foreground="#b91c1c").pack(anchor="w", pady=(6, 0))
+    ok = [False]
+
+    def _go(_evt=None) -> None:
+        try:
+            ctrl.login(email_v.get(), pw_v.get())
+        except Exception as exc:
+            err_v.set(str(exc))
+            pw_v.set("")
+            return
+        ok[0] = True
+        win.destroy()
+
+    ttk.Button(frm, text="Entrar", command=_go).pack(anchor="e", pady=(8, 0))
+    win.bind("<Return>", _go)
+    win.protocol("WM_DELETE_WINDOW", win.destroy)
+    e1.focus_set()
+    root.wait_window(win)
+    if ok[0]:
+        root.deiconify()
+    return ok[0]
 
 
 def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
@@ -355,6 +437,10 @@ def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
 
     ctrl = UIController(cfg)
     root = tk.Tk()
+    if ctrl.needs_login and not _login_window(root, ctrl):
+        ctrl.close()
+        root.destroy()
+        return
     root.title("Time Tracker · Conciliación y Corte de Día")
     root.geometry("1140x760")
     root.minsize(920, 620)
@@ -382,6 +468,67 @@ def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
 
     user_badge_var = tk.StringVar()
     ttk.Label(header, textvariable=user_badge_var, font=("Segoe UI", 10, "bold")).pack(side="left", padx=16)
+
+    meeting_btn_var = tk.StringVar(value="● Iniciar reunión")
+
+    def _client_choices() -> tuple[list[str], list[int | None]]:
+        cl = ctrl.list_clients()
+        return ["(sin cliente)"] + [c["name"] for c in cl], [None] + [c["id"] for c in cl]
+
+    def _meeting_dialog(title: str, button: str, initial_cid: int | None, on_ok) -> None:
+        dlg = _modal(title, 400, 230)
+        labels, ids = _client_choices()
+        ttk.Label(dlg, text="Cliente:").pack(anchor="w", padx=14, pady=(12, 0))
+        cv = tk.StringVar(value=labels[ids.index(initial_cid)] if initial_cid in ids else labels[0])
+        ttk.Combobox(dlg, values=labels, textvariable=cv, state="readonly").pack(fill="x", padx=14)
+        ttk.Label(dlg, text="Notas (opcional):").pack(anchor="w", padx=14, pady=(8, 0))
+        nv = tk.StringVar()
+        ttk.Entry(dlg, textvariable=nv).pack(fill="x", padx=14)
+
+        def _ok() -> None:
+            try:
+                on_ok(ids[labels.index(cv.get())], nv.get().strip())
+            except Exception as exc:
+                messagebox.showerror(title, str(exc), parent=dlg)
+                return
+            dlg.destroy()
+
+        ttk.Button(dlg, text=button, style="Primary.TButton", command=_ok).pack(anchor="e", padx=14, pady=12)
+
+    def _toggle_meeting() -> None:
+        m = ctrl.current_meeting()
+        if not m:
+            _meeting_dialog("Iniciar reunión o llamada", "Iniciar",
+                            None, lambda cid, notes: ctrl.start_meeting(cid, notes))
+        else:
+            def _stop(cid, notes):
+                res = ctrl.stop_meeting(cid, notes or None)
+                refresh_my_day()
+                # se muestra después de cerrar el diálogo para que no quede detrás del aviso
+                root.after(50, lambda: messagebox.showinfo(
+                    "Reunión registrada", f"Se agregó un bloque de {fmt_hhmm(res['seconds'])} a tu día.",
+                    parent=root))
+            _meeting_dialog("Terminar reunión", "Detener y guardar", m["client_id"], _stop)
+        _tick_meeting()
+
+    def _tick_meeting() -> None:
+        try:
+            m = ctrl.current_meeting()
+        except Exception:
+            m = None
+        if m:
+            start = datetime.fromisoformat(m["start_ts"])
+            secs = int((datetime.now(start.tzinfo) - start).total_seconds())
+            meeting_btn_var.set(f"■ Detener reunión  {secs // 3600:02d}:{secs % 3600 // 60:02d}:{secs % 60:02d}")
+        else:
+            meeting_btn_var.set("● Iniciar reunión")
+
+    def _meeting_loop() -> None:
+        _tick_meeting()
+        root.after(1000, _meeting_loop)
+
+    ttk.Button(header, textvariable=meeting_btn_var, command=_toggle_meeting).pack(side="left", padx=8)
+    root.after(500, _meeting_loop)
 
     if ctrl.can_switch_user:
         users = ctrl.list_users()
@@ -1146,13 +1293,15 @@ def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
             ttk.Label(rbar, text="Hasta:").pack(side="left")
             ttk.Entry(rbar, textvariable=rto_var, width=12).pack(side="left", padx=4)
 
-            rcols = ("client", "process", "hours", "cost")
+            rcols = ("client", "hours", "revenue", "cost", "margin", "pct")
             rep_tree = ttk.Treeview(rep_box, columns=rcols, show="headings", height=4)
             for cid, lbl, w in (
-                ("client", "Cliente", 260),
-                ("process", "Proceso", 240),
-                ("hours", "Horas Confirmadas", 140),
-                ("cost", "Costo Estimado ($MXN)", 160),
+                ("client", "Cliente", 230),
+                ("hours", "Horas confirmadas", 120),
+                ("revenue", "Ingreso ($MXN)", 130),
+                ("cost", "Costo ($MXN)", 120),
+                ("margin", "Margen ($MXN)", 120),
+                ("pct", "Margen %", 80),
             ):
                 rep_tree.heading(cid, text=lbl)
                 rep_tree.column(cid, width=w, anchor="w")
@@ -1160,15 +1309,17 @@ def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
 
             def _run_report() -> None:
                 rep_tree.delete(*rep_tree.get_children())
-                for r in ctrl.profitability_report(rfrom_var.get().strip(), rto_var.get().strip()):
+                for r in ctrl.client_profitability(rfrom_var.get().strip(), rto_var.get().strip()):
                     rep_tree.insert(
                         "",
                         "end",
                         values=(
-                            r["client"] or "Sin clasificar",
-                            r["process"],
+                            r["client"],
                             fmt_hhmm(r["seconds"]),
+                            f"${r['revenue']:,.2f}",
                             f"${r['cost']:,.2f}",
+                            f"${r['margin']:,.2f}",
+                            "—" if r["margin_pct"] is None else f"{r['margin_pct']}%",
                         ),
                     )
 
@@ -1334,6 +1485,7 @@ def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
         crfc_v = tk.StringVar()
         caspel_v = tk.StringVar()
         ckw_v = tk.StringVar()
+        crate_v = tk.StringVar(value="0")
         cactive_v = tk.BooleanVar(value=True)
 
         for lbl, var in (
@@ -1342,6 +1494,7 @@ def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
             ("RFC:", crfc_v),
             ("Empresas Aspel (separadas por coma, ej. 04, 07):", caspel_v),
             ("Palabras clave / Alias Nivel 3 (separadas por coma):", ckw_v),
+            ("Tarifa por hora que se cobra al cliente ($MXN):", crate_v),
         ):
             ttk.Label(right, text=lbl).pack(anchor="w")
             ttk.Entry(right, textvariable=var).pack(fill="x", pady=(1, 6))
@@ -1358,6 +1511,7 @@ def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
             crfc_v.set("")
             caspel_v.set("")
             ckw_v.set("")
+            crate_v.set("0")
             cactive_v.set(True)
             paths_txt.delete("1.0", "end")
 
@@ -1393,6 +1547,7 @@ def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
             crfc_v.set(c.get("rfc") or "")
             caspel_v.set(", ".join(c.get("aspel_empresas", [])))
             ckw_v.set(", ".join(c.get("keywords", [])))
+            crate_v.set(f"{float(c.get('hourly_rate') or 0):g}")
             cactive_v.set(bool(c.get("active", 1)))
             paths_txt.delete("1.0", "end")
             paths_txt.insert("1.0", "\n".join(c.get("paths", [])))
@@ -1401,6 +1556,10 @@ def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
 
         def _save_client() -> None:
             try:
+                try:
+                    rate = float((crate_v.get() or "0").replace(",", "").replace("$", ""))
+                except ValueError:
+                    raise S.OpError("La tarifa debe ser un número, ej. 650") from None
                 res = ctrl.save_client(
                     cur_cid[0],
                     cname_v.get(),
@@ -1410,6 +1569,7 @@ def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
                     [x.strip() for x in paths_txt.get("1.0", "end").splitlines() if x.strip()],
                     [x.strip() for x in ckw_v.get().split(",") if x.strip()],
                     active=bool(cactive_v.get()),
+                    hourly_rate=rate,
                 )
                 _load_clients_table()
                 refresh_my_day()
@@ -1433,6 +1593,53 @@ def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
 
         _load_clients_table()
 
+    # ================================================================ Tab: Páginas y apps
+    def build_tab_sites(parent: ttk.Frame) -> None:
+        bar = ttk.Frame(parent, padding=(10, 10, 10, 4))
+        bar.pack(fill="x")
+        sfrom_v = tk.StringVar(value=ctrl.selected_day)
+        sto_v = tk.StringVar(value=ctrl.selected_day)
+        ttk.Label(bar, text="Desde:").pack(side="left")
+        ttk.Entry(bar, textvariable=sfrom_v, width=12).pack(side="left", padx=4)
+        ttk.Label(bar, text="Hasta:").pack(side="left")
+        ttk.Entry(bar, textvariable=sto_v, width=12).pack(side="left", padx=4)
+        team_v = tk.BooleanVar(value=False)
+        if ctrl.user["role"] in ("coordinador", "admin"):
+            ttk.Checkbutton(bar, text="Todo el equipo (solo días cerrados o pasados)",
+                            variable=team_v).pack(side="left", padx=8)
+        total_v = tk.StringVar()
+        ttk.Label(bar, textvariable=total_v, style="Sub.TLabel").pack(side="right")
+
+        cols = ("client", "label", "kind", "time", "top")
+        tree = ttk.Treeview(parent, columns=cols, show="headings")
+        for cid, lbl, w in (
+            ("client", "Cliente", 190),
+            ("label", "Página o aplicación", 200),
+            ("kind", "Tipo", 70),
+            ("time", "Tiempo", 80),
+            ("top", "Ventanas más usadas", 520),
+        ):
+            tree.heading(cid, text=lbl)
+            tree.column(cid, width=w, anchor="w")
+        tree.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+
+        def _load() -> None:
+            tree.delete(*tree.get_children())
+            try:
+                rows = ctrl.sites(sfrom_v.get().strip(), sto_v.get().strip(), everyone=bool(team_v.get()))
+            except Exception as exc:
+                messagebox.showerror("Páginas y apps", str(exc), parent=root)
+                return
+            for r in rows:
+                tops = " · ".join(f"{t['title']} ({fmt_hhmm(t['seconds'])})" for t in r["top"])
+                tree.insert("", "end", values=(r["client"], r["label"],
+                                               "Web" if r["kind"] == "web" else "App",
+                                               fmt_hhmm(r["seconds"]), tops))
+            total_v.set(f"Total: {fmt_hhmm(sum(r['seconds'] for r in rows))}")
+
+        ttk.Button(bar, text="Consultar", command=_load).pack(side="left", padx=8)
+        _load()
+
     # ================================================================ Construcción inicial por rol
     def rebuild_all() -> None:
         for tab_id in notebook.tabs():
@@ -1451,6 +1658,10 @@ def run_ui(cfg: dict | None = None, focus_day_cut: bool = False) -> None:
         f1 = ttk.Frame(notebook)
         notebook.add(f1, text="  Mi Track y Corte de Día  ")
         build_tab1(f1)
+
+        fs = ttk.Frame(notebook)
+        notebook.add(fs, text="  Páginas y Apps  ")
+        build_tab_sites(fs)
 
         if "auditoria" in tabs:
             f2 = ttk.Frame(notebook)

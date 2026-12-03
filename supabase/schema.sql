@@ -16,7 +16,9 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL DEFAULT 'contador' CHECK (role IN ('admin', 'coordinador', 'contador')),
     token TEXT UNIQUE NOT NULL,
     hourly_cost DOUBLE PRECISION NOT NULL DEFAULT 0,
-    active INTEGER NOT NULL DEFAULT 1
+    active INTEGER NOT NULL DEFAULT 1,
+    email TEXT,
+    password_hash TEXT  -- PBKDF2-SHA256; la app la genera (core.db.hash_password)
 );
 
 -- 2. Catálogo de clientes y reglas de detección (Niveles 1-3)
@@ -28,7 +30,8 @@ CREATE TABLE IF NOT EXISTS clients (
     aspel_empresas TEXT NOT NULL DEFAULT '[]',
     paths TEXT NOT NULL DEFAULT '[]',
     keywords TEXT NOT NULL DEFAULT '[]',
-    active INTEGER NOT NULL DEFAULT 1
+    active INTEGER NOT NULL DEFAULT 1,
+    hourly_rate DOUBLE PRECISION NOT NULL DEFAULT 0  -- tarifa por hora cobrada al cliente
 );
 
 -- 3. Parámetros globales de operación
@@ -129,6 +132,30 @@ CREATE TABLE IF NOT EXISTS audit_log (
     ts TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
 );
 
+-- Sesiones de login (correo + contraseña)
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL
+);
+
+-- Temporizador de reuniones y llamadas (al detenerse crea un bloque manual)
+CREATE TABLE IF NOT EXISTS meetings (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    client_id INTEGER REFERENCES clients(id),
+    process TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    start_ts TEXT NOT NULL,
+    end_ts TEXT,
+    block_id INTEGER REFERENCES blocks(id)
+);
+
+-- Migración segura para bases creadas antes de estas columnas
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS hourly_rate DOUBLE PRECISION NOT NULL DEFAULT 0;
+
 -- =============================================================================
 -- Índices
 -- =============================================================================
@@ -139,6 +166,8 @@ CREATE INDEX IF NOT EXISTS ix_idle_periods_user_day ON idle_periods(user_id, day
 CREATE INDEX IF NOT EXISTS ix_learned_rules_client ON learned_rules(client_id);
 CREATE INDEX IF NOT EXISTS ix_day_closures_user_day ON day_closures(user_id, day);
 CREATE INDEX IF NOT EXISTS ix_audit_log_user_ts ON audit_log(user_id, ts);
+CREATE INDEX IF NOT EXISTS ix_meetings_user ON meetings(user_id, end_ts);
+CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email);
 
 -- =============================================================================
 -- Datos Semilla Idempotentes
@@ -156,6 +185,12 @@ INSERT INTO users (id, username, name, role, token, hourly_cost, active) VALUES
     (2, 'coordinador', 'Carlos Ruiz', 'coordinador', 'demo-carlos', 220, 1),
     (3, 'admin', 'Administrador', 'admin', 'demo-admin', 0, 1)
 ON CONFLICT DO NOTHING;
+
+-- Correos demo. Las contraseñas NO se guardan aquí: la app pone la contraseña demo
+-- (NextTime123!) con hash la primera vez que se conecta (core.db._seed_demo_login_and_rates).
+UPDATE users SET email = 'ana@despacho.mx'    WHERE id = 1 AND token = 'demo-ana'    AND email IS NULL;
+UPDATE users SET email = 'carlos@despacho.mx' WHERE id = 2 AND token = 'demo-carlos' AND email IS NULL;
+UPDATE users SET email = 'admin@despacho.mx'  WHERE id = 3 AND token = 'demo-admin'  AND email IS NULL;
 
 INSERT INTO clients (id, name, razon_social, rfc, aspel_empresas, paths, keywords, active) VALUES
     (

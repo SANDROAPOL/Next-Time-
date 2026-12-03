@@ -73,7 +73,7 @@ def current_user(
     db=Depends(get_db),
 ):
     token = (authorization.removeprefix("Bearer ").strip() if authorization else "") or x_user_token
-    u = get_user_by_token(db, token)
+    u = S.user_by_session(db, token) or get_user_by_token(db, token)
     if not u:
         raise HTTPException(401, "Token inválido")
     return dict(u)
@@ -82,6 +82,12 @@ def current_user(
 def admin_user(user=Depends(current_user)):
     if user["role"] != "admin":
         raise HTTPException(403, "Sólo administradores")
+    return user
+
+
+def manager_user(user=Depends(current_user)):
+    if user["role"] not in ("coordinador", "admin"):
+        raise HTTPException(403, "Sólo coordinadores o administradores")
     return user
 
 
@@ -162,6 +168,32 @@ class ClientIn(BaseModel):
     paths: list[str] = []
     keywords: list[str] = []
     active: bool = True
+    hourly_rate: float = Field(default=0, ge=0)
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class PasswordIn(BaseModel):
+    new_password: str = Field(min_length=8)
+
+
+class MeetingStart(BaseModel):
+    client_id: Optional[int] = None
+    process: str = C.LLAMADAS
+    notes: str = ""
+
+
+class MeetingStop(BaseModel):
+    client_id: Optional[int] = None
+    keep_client: bool = True
+    notes: Optional[str] = None
+
+
+class CostIn(BaseModel):
+    hourly_cost: float = Field(ge=0)
 
 
 class SettingsIn(BaseModel):
@@ -226,6 +258,8 @@ def agent_idle(idle: IdleIn, user=Depends(current_user), db=Depends(get_db)):
 @app.get("/api/me")
 def me(user=Depends(current_user)):
     out = {k: user[k] for k in ("id", "name", "role")}
+    if user.get("email"):
+        out["email"] = user["email"]
     if "username" in user:
         out["username"] = user["username"]
     return out
@@ -258,13 +292,14 @@ def _save_client(db: Any, c: ClientIn, client_id: int | None):
         json.dumps([p.strip() for p in c.paths if p.strip()]),
         json.dumps([k.strip() for k in c.keywords if k.strip()]),
         int(c.active),
+        float(c.hourly_rate),
     )
     with tx(db):
         if client_id is None:
             client_id = insert_id(
                 db,
-                """INSERT INTO clients(name, razon_social, rfc, aspel_empresas, paths, keywords, active)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                """INSERT INTO clients(name, razon_social, rfc, aspel_empresas, paths, keywords, active, hourly_rate)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 vals,
             )
         else:
@@ -272,7 +307,7 @@ def _save_client(db: Any, c: ClientIn, client_id: int | None):
                 raise HTTPException(404, "Cliente no encontrado")
             db.execute(
                 """UPDATE clients SET name = ?, razon_social = ?, rfc = ?, aspel_empresas = ?, paths = ?,
-                   keywords = ?, active = ? WHERE id = ?""",
+                   keywords = ?, active = ?, hourly_rate = ? WHERE id = ?""",
                 vals + (client_id,),
             )
         n = S.reclassify_pending(db)
@@ -486,6 +521,84 @@ def resolve_idle(idle_id: int, body: IdleResolve, user=Depends(current_user), db
             body.notes,
             actor_user=user,
         )
+
+
+# ---------------------------------------------------------------- login
+@app.post("/api/login")
+def login(body: LoginIn, db=Depends(get_db)):
+    with tx(db):
+        return S.login(db, body.email, body.password)
+
+
+@app.post("/api/logout")
+def logout(authorization: str = Header(default=""), db=Depends(get_db)):
+    token = authorization.removeprefix("Bearer ").strip() if authorization else ""
+    with tx(db):
+        S.logout(db, token)
+    return {"ok": True}
+
+
+@app.put("/api/me/password")
+def change_password(body: PasswordIn, user=Depends(current_user), db=Depends(get_db)):
+    with tx(db):
+        S.set_password(db, user["id"], body.new_password)
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- reuniones
+@app.get("/api/meetings/current")
+def meeting_current(user=Depends(current_user), db=Depends(get_db)):
+    return {"meeting": S.running_meeting(db, user["id"])}
+
+
+@app.post("/api/meetings/start")
+def meeting_start(body: MeetingStart, user=Depends(current_user), db=Depends(get_db)):
+    with tx(db):
+        return {"meeting": S.start_meeting(db, user["id"], body.client_id, body.process, body.notes)}
+
+
+@app.post("/api/meetings/stop")
+def meeting_stop(body: MeetingStop, user=Depends(current_user), db=Depends(get_db)):
+    with tx(db):
+        if body.keep_client and body.client_id is None:
+            return S.stop_meeting(db, user["id"], notes=body.notes)
+        return S.stop_meeting(db, user["id"], client_id=body.client_id, notes=body.notes)
+
+
+# ---------------------------------------------------------------- páginas y apps
+@app.get("/api/sites")
+def sites(
+    date_from: str,
+    date_to: str,
+    user_id: Optional[int] = None,
+    everyone: bool = False,
+    user=Depends(current_user),
+    db=Depends(get_db),
+):
+    return S.sites(db, user, date_from, date_to, user_id=user_id, everyone=everyone)
+
+
+# ---------------------------------------------------------------- rentabilidad
+@app.get("/api/reports/profitability")
+def profitability(
+    date_from: str, date_to: str, user_id: Optional[int] = None, user=Depends(admin_user), db=Depends(get_db)
+):
+    return S.profitability(db, date_from, date_to, user_id=user_id)
+
+
+@app.get("/api/users")
+def users(user=Depends(manager_user), db=Depends(get_db)):
+    return [
+        {k: u.get(k) for k in ("id", "name", "role", "email", "hourly_cost")}
+        for u in load_users(db, only_active=True)
+    ]
+
+
+@app.put("/api/users/{user_id}/cost")
+def set_cost(user_id: int, body: CostIn, user=Depends(admin_user), db=Depends(get_db)):
+    with tx(db):
+        db.execute("UPDATE users SET hourly_cost = ? WHERE id = ?", (body.hourly_cost, user_id))
+    return {"ok": True}
 
 
 @app.get("/api/reports/summary")
