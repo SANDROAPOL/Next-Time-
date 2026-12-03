@@ -52,21 +52,44 @@ class Agent:
         self.collector = get_collector(self.bridge)
         self.current: tuple[WindowInfo, datetime] | None = None
         self.idle_since: datetime | None = None
+        self.resumed_at: datetime | None = None
+        self.paused = threading.Event()
+        self.state_lock = threading.RLock()
+        self.idle_prompt_lock = threading.Lock()
+        self.idle_prompt_ids: set[str] = set()
         self.clients_cache = os.path.join(HOME, "clients.json")
         self.stop = threading.Event()
 
     # ------------------------------------------------------------ eventos
     def _close(self, end: datetime) -> None:
-        if not self.current:
-            return
-        info, start = self.current
-        self.current = None
-        # un evento nunca cruza la medianoche: se parte en dos días
-        while start.date() < end.date():
-            midnight = datetime.combine(start.date() + timedelta(days=1), datetime.min.time(), start.tzinfo)
-            self._emit(info, start, midnight)
-            start = midnight
-        self._emit(info, start, end)
+        with self.state_lock:
+            if not self.current:
+                return
+            info, start = self.current
+            self.current = None
+            while start.date() < end.date():
+                midnight = datetime.combine(start.date() + timedelta(days=1), datetime.min.time(), start.tzinfo)
+                self._emit(info, start, midnight)
+                start = midnight
+            self._emit(info, start, end)
+
+    def set_paused(self, paused: bool) -> None:
+        with self.state_lock:
+            if paused:
+                if self.paused.is_set():
+                    return
+                paused_at = now()
+                if self.idle_since is not None:
+                    self._record_idle(self.idle_since, paused_at, show_popup=False)
+                    self.idle_since = None
+                self.paused.set()
+                self.resumed_at = None
+                self._close(paused_at)
+            else:
+                if not self.paused.is_set():
+                    return
+                self.paused.clear()
+                self.resumed_at = now()
 
     def _emit(self, info: WindowInfo, start: datetime, end: datetime) -> None:
         if (end - start).total_seconds() < 1:
@@ -82,42 +105,79 @@ class Agent:
         })
 
     def tick(self) -> None:
-        t = now()
-        idle = self.collector.idle_seconds()
-        if self.idle_since is None and idle >= self.idle_threshold:
-            # se detiene el reloj en el último momento con actividad real
-            self.idle_since = t - timedelta(seconds=idle)
-            self._close(max(self.idle_since, self.current[1]) if self.current else self.idle_since)
-            log.info("Inactividad detectada desde %s", self.idle_since)
-            return
-        if self.idle_since is not None:
-            if idle >= self.idle_threshold:
+        with self.state_lock:
+            t = now()
+            if self.paused.is_set():
+                self._close(t)
                 return
-            start, end = self.idle_since, t - timedelta(seconds=idle)
-            self.idle_since = None
-            self._on_idle_return(start, end)
+            idle = self.collector.idle_seconds()
+            if self.idle_since is None and idle >= self.idle_threshold:
+                self.idle_since = t - timedelta(seconds=idle)
+                if self.resumed_at is not None:
+                    self.idle_since = max(self.idle_since, self.resumed_at)
+                self.resumed_at = None
+                self._close(max(self.idle_since, self.current[1]) if self.current else self.idle_since)
+                log.info("Inactividad detectada desde %s", self.idle_since)
+                return
+            if self.idle_since is None:
+                self.resumed_at = None
+            if self.idle_since is not None:
+                if idle >= self.idle_threshold:
+                    return
+                start, end = self.idle_since, t - timedelta(seconds=idle)
+                self.idle_since = None
+                self.resumed_at = None
+                self._on_idle_return(start, end)
 
-        info = self.collector.foreground()
-        if info is None:
-            self._close(t)
-            return
-        if self.current is None:
-            self.current = (info, t)
-        elif self.current[0].key() != info.key():
-            self._close(t)
-            self.current = (info, t)
-        elif (t - self.current[1]).total_seconds() >= MAX_EVENT_SECONDS or t.date() != self.current[1].date():
-            self._close(t)
-            self.current = (info, t)
+            info = self.collector.foreground()
+            if info is None:
+                self._close(t)
+                return
+            if self.current is None:
+                self.current = (info, t)
+            elif self.current[0].key() != info.key():
+                self._close(t)
+                self.current = (info, t)
+            elif (t - self.current[1]).total_seconds() >= MAX_EVENT_SECONDS or t.date() != self.current[1].date():
+                self._close(t)
+                self.current = (info, t)
 
     # ------------------------------------------------------------ inactividad
     def _on_idle_return(self, start: datetime, end: datetime) -> None:
+        self._record_idle(start, end, show_popup=True)
+
+    def _record_idle(self, start: datetime, end: datetime, show_popup: bool) -> None:
         idle_id = uuid.uuid4().hex
         item = {"id": idle_id, "start": start.isoformat(timespec="seconds"),
                 "end": end.isoformat(timespec="seconds")}
         self.queue.put("idle", item)
-        minutes = max(1, round((end - start).total_seconds() / 60))
-        threading.Thread(target=self._popup, args=(idle_id, minutes), daemon=True).start()
+        if show_popup:
+            minutes = max(1, round((end - start).total_seconds() / 60))
+            self.show_idle_prompt(idle_id, minutes)
+
+    def show_idle_prompt(self, idle_id: str, minutes: int) -> bool:
+        if self.cfg.get("disable_popup"):
+            return False
+        with self.idle_prompt_lock:
+            if idle_id in self.idle_prompt_ids:
+                return True
+            self.idle_prompt_ids.add(idle_id)
+
+        def show() -> None:
+            try:
+                self._popup(idle_id, minutes)
+            finally:
+                with self.idle_prompt_lock:
+                    self.idle_prompt_ids.discard(idle_id)
+
+        thread = threading.Thread(target=show, daemon=True)
+        try:
+            thread.start()
+        except Exception:
+            with self.idle_prompt_lock:
+                self.idle_prompt_ids.discard(idle_id)
+            raise
+        return True
 
     def _popup(self, idle_id: str, minutes: int) -> None:
         if self.cfg.get("disable_popup"):
@@ -131,7 +191,7 @@ class Agent:
             log.warning("No se pudo mostrar la ventana de inactividad: %s", exc)
             return
         if not out:
-            return  # se resolverá desde la bandeja web
+            return  # queda pendiente y se puede reabrir desde el panel de bandeja
         choice = json.loads(out.splitlines()[-1])
         item = self.queue.get(idle_id)
         if item:  # aún no sincronizado: viaja junto con el periodo
@@ -177,33 +237,57 @@ class Agent:
             self.stop.wait(backoff if backoff > 5 else self.cfg.get("sync_seconds", 15))
 
     # ------------------------------------------------------------ ciclo
-    def run(self) -> None:
+    def run(self, background: bool = False) -> None:
         os.makedirs(HOME, exist_ok=True)
-        self.bridge.start()
-        threading.Thread(target=self.sync_loop, daemon=True).start()
-        log.info("Agente iniciado. Muestreo cada %ss, inactividad a los %s min",
-                 self.sample, self.idle_threshold / 60)
+        tray = None
+        if background:
+            if sys.platform != "win32":
+                raise RuntimeError("El modo de bandeja sólo está disponible en Windows.")
+            from .tray import AgentTray
+
+            tray = AgentTray(self)
+        tray_started = False
         try:
+            if tray:
+                tray.start()
+                tray_started = True
+            self.bridge.start()
+            threading.Thread(target=self.sync_loop, daemon=True).start()
+            log.info("Agente iniciado. Muestreo cada %ss, inactividad a los %s min",
+                     self.sample, self.idle_threshold / 60)
             while not self.stop.is_set():
                 try:
                     self.tick()
                 except Exception:
                     log.exception("Error al leer el foco activo")
-                time.sleep(self.sample)
+                self.stop.wait(self.sample)
         finally:
             self._close(now())
+            if tray_started:
+                tray.stop()
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Agente local del Time Tracker")
     ap.add_argument("--config", default=os.path.join(os.path.dirname(__file__), "config.json"))
+    ap.add_argument("--tray", action="store_true", help="Ejecutar en segundo plano con icono de bandeja (Windows)")
     ap.add_argument("-v", "--verbose", action="store_true")
     a = ap.parse_args()
-    logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
-                        format="%(asctime)s %(levelname)s %(message)s")
-    with open(a.config, encoding="utf-8") as f:
-        cfg = json.load(f)
-    Agent(cfg).run()
+    if a.tray:
+        os.makedirs(HOME, exist_ok=True)
+        logging.basicConfig(filename=os.path.join(HOME, "agent.log"), level=logging.DEBUG if a.verbose else logging.INFO,
+                            format="%(asctime)s %(levelname)s %(message)s", encoding="utf-8")
+    else:
+        logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO,
+                            format="%(asctime)s %(levelname)s %(message)s")
+    try:
+        with open(a.config, encoding="utf-8") as f:
+            cfg = json.load(f)
+        Agent(cfg).run(background=a.tray)
+    except Exception:
+        if a.tray:
+            log.exception("No se pudo iniciar Time Tracker en segundo plano")
+        raise
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ Imprime en stdout un JSON con la decisión:
   {"action": "discard"} | {"action": "keep"} |
   {"action": "reassign", "client_id": 3, "process": "Llamadas y Reuniones", "notes": "..."}
 Si el usuario la cierra sin elegir, no imprime nada y el periodo queda pendiente
-en la bandeja de conciliación web.
+para volver a resolverlo desde el panel de bandeja.
 """
 from __future__ import annotations
 

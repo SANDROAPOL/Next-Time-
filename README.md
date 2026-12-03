@@ -45,6 +45,19 @@ cp agent/config.example.json agent/config.json   # server_url + token del usuari
 python -m agent.agent --config agent/config.json
 ```
 
+En Windows, instala las dependencias con `pip install -r agent/requirements-windows.txt`.
+Para iniciar el agente sin consola, ejecuta `run_agent.bat`; aparecerá un icono en la bandeja.
+Desde el icono puedes abrir el **panel de escritorio** integrado (WebView2), pausar/reanudar el seguimiento o
+salir. El panel se abre como una ventana compacta en la esquina inferior derecha e inicia el servidor
+local automáticamente si aún no está activo; usa la base de datos existente, sin borrar datos. Si hay un
+periodo de inactividad pendiente, **Abrir panel** muestra primero sus acciones para descartarlo, conservarlo
+o reasignarlo; si no hay pendientes, abre el panel habitual.
+Windows debe tener instalado Microsoft Edge WebView2 Runtime.
+Cerrar el panel no detiene el agente; para detenerlo usa **Salir** en la bandeja. Para iniciar
+automáticamente al iniciar sesión, ejecuta
+`agent\install_startup.ps1`; para quitarlo ejecuta `agent\uninstall_startup.ps1`. El agente necesita
+una sesión de usuario iniciada; no se instala como servicio de Windows porque debe leer la ventana activa.
+
 | Metadato | Windows | macOS |
 |---|---|---|
 | Proceso | `GetForegroundWindow` + `psutil` | System Events (AppleScript) |
@@ -60,7 +73,7 @@ python -m agent.agent --config agent/config.json
   La sincronización es idempotente.
 - **Inactividad**: a los N minutos (3-10, configurable por el administrador) el reloj se detiene en
   el último momento con actividad. Al volver aparece una ventana discreta con las 3 opciones.
-  Si se ignora, queda pendiente en la bandeja web.
+  Si se ignora, queda pendiente y puede volver a abrirse desde el icono de bandeja.
 - **Reaprovechar la extensión de Chrome**: deja de ser el tracker y sólo reporta la pestaña activa a
   `http://127.0.0.1:47600/tab`. El fragmento está en `agent/browser_bridge.py` (`EXTENSION_SNIPPET`).
 - Para distribuirlo: `pyinstaller --noconsole -n TimeTrackerAgent agent/agent.py`, registrado como tarea

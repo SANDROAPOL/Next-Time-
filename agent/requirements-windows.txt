@@ -3,3 +3,6 @@ psutil>=5.9
 cryptography>=42
 pywin32>=306          # ruta exacta de Excel/Word (COM), carpeta del Explorador y llave protegida con DPAPI
 uiautomation>=2.0     # opcional: URL del navegador sin extensión
+pystray>=0.19.5       # icono y controles en la bandeja del sistema
+pillow>=10            # icono de la bandeja
+pywebview>=5.4        # panel integrado con WebView2

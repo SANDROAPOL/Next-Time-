@@ -4,3 +4,4 @@ __pycache__/
 *.pyc
 timetracker.db*
 agent/config.json
+web/spa/
