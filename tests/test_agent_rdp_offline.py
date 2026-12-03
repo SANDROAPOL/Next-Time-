@@ -193,6 +193,7 @@ def test_browser_bridge_disabled_by_default_and_uia_priority(tmp_path, monkeypat
 # ========================================================================
 def test_idle_popup_cli_flag_no_fork_bomb(tmp_path, monkeypatch, capsys):
     # Verifica construcción de comando cuando está congelado (PyInstaller) vs Python normal
+    real_python = sys.executable  # se guarda antes de simular el .exe para el subproceso real del final
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", r"C:\Program Files\TimeTracker\TimeTracker.exe")
     cmd_frozen = A.build_popup_cmd(15, r"C:\Users\ana\clients.json")
@@ -230,7 +231,7 @@ def test_idle_popup_cli_flag_no_fork_bomb(tmp_path, monkeypatch, capsys):
     # Subproceso real con --idle-popup --help termina con código 0 inmediatamente
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(A.__file__)))
     proc = subprocess.run(
-        [sys.executable, "-m", "agent.agent", "--idle-popup", "--help"],
+        [real_python, "-m", "agent.agent", "--idle-popup", "--help"],
         cwd=repo_root,
         capture_output=True,
         text=True,
@@ -336,7 +337,16 @@ def test_rdp_microcut_recoverable_and_overnight_cutoff_with_day_cut(tmp_path, mo
     clock.adv(5 * 3600)
     ag.collector.paused = False
     ag.tick()
-    assert len(ag.queue.peek("idle")) == 1  # no se agregó ningún idle de 5 horas
+    # El corte sincroniza la cola: el idle de 3 min ya no está en cola sino en la BD.
+    # Lo importante: entre cola y BD existe solo 1 idle (el de 3 min), nunca uno de 5 horas.
+    queued = ag.queue.peek("idle")
+    conn_chk = core_db.connect(db_file)
+    try:
+        stored = conn_chk.execute("SELECT seconds FROM idle_periods").fetchall()
+    finally:
+        conn_chk.close()
+    assert len(queued) + len(stored) == 1
+    assert all(r["seconds"] == 180 for r in stored)
 
     # 4) Olvida cerrar sesión durante la noche (18:00 -> 08:30 del día siguiente, 14.5 horas):
     #    NO crea idle de 14.5h, sincroniza eventos del 2026-11-24 y detecta Corte de Día pendiente
@@ -485,7 +495,7 @@ def test_ui_controller_roles_stage2_and_day_cut_plus_tray(tmp_path):
     # 1) Contador (demo-ana): sólo ve Tab 1 y arranca automáticamente en el día pendiente más antiguo
     ctrl_ana = ui_app.UIController({"database_url": db_file, "token": "demo-ana"}, today="2026-11-25")
     try:
-        assert ctrl_ana.visible_tabs() == ["mi_track"]
+        assert ctrl_ana.visible_tabs() == ["mi_track", "sitios"]
         assert ctrl_ana.selected_day == "2026-11-24"
         day_state = ctrl_ana.get_my_day("2026-11-24")
         assert day_state["can_close"] is False
@@ -508,7 +518,7 @@ def test_ui_controller_roles_stage2_and_day_cut_plus_tray(tmp_path):
     # 2) Coordinador (demo-carlos): ve Tab 1 y Tab 2, sólo lectura sobre Ana y bloqueado en vivo hoy
     ctrl_coord = ui_app.UIController({"database_url": db_file, "token": "demo-carlos"}, today="2026-11-25")
     try:
-        assert ctrl_coord.visible_tabs() == ["mi_track", "auditoria"]
+        assert ctrl_coord.visible_tabs() == ["mi_track", "sitios", "auditoria"]
         inspected = ctrl_coord.inspect_member_day(1, "2026-11-24")
         assert inspected["can_view"] is True
         assert inspected["can_edit"] is False
@@ -520,7 +530,7 @@ def test_ui_controller_roles_stage2_and_day_cut_plus_tray(tmp_path):
     # 3) Admin (demo-admin): ve las 3 pestañas, puede auditar/editar días cerrados y ver rentabilidad
     ctrl_admin = ui_app.UIController({"database_url": db_file, "token": "demo-admin"}, today="2026-11-25")
     try:
-        assert ctrl_admin.visible_tabs() == ["mi_track", "auditoria", "catalogo"]
+        assert ctrl_admin.visible_tabs() == ["mi_track", "sitios", "auditoria", "catalogo"]
         inspected_admin = ctrl_admin.inspect_member_day(1, "2026-11-24")
         assert inspected_admin["can_edit"] is True
         rep = ctrl_admin.profitability_report("2026-11-01", "2026-11-30")

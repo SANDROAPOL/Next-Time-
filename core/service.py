@@ -4,6 +4,7 @@ bandeja de conciliación, tiempos muertos, Corte de Día y control de acceso por
 from __future__ import annotations
 
 import json
+import secrets
 from collections import defaultdict
 from datetime import date, datetime
 from typing import Any
@@ -12,8 +13,10 @@ from . import classifier as C
 from .consolidation import detect_dead_times, rebuild_day
 from .db import (
     audit,
+    check_password,
     get_day_closure,
     get_user_by_id,
+    hash_password,
     insert_id,
     is_day_closed,
     load_clients,
@@ -1000,3 +1003,240 @@ def report(conn: Any, date_from: str, date_to: str, user_id: int | None = None) 
         {"client": c, "process": p, "seconds": v["seconds"], "cost": round(v["cost"], 2)}
         for (c, p), v in sorted(agg.items(), key=lambda kv: (kv[0][0] or "", kv[0][1]))
     ]
+
+
+# ================================================================ login con correo y contraseña
+def login(conn: Any, email: str, password: str) -> dict:
+    """Valida correo/contraseña y abre una sesión. Devuelve `{token, user}`."""
+    row = conn.execute(
+        "SELECT * FROM users WHERE lower(email) = lower(?) AND active = 1",
+        ((email or "").strip(),),
+    ).fetchone()
+    if not row or not check_password(password or "", row["password_hash"]):
+        raise OpError("Correo o contraseña incorrectos", 401)
+    token = secrets.token_urlsafe(32)
+    conn.execute(
+        "INSERT INTO sessions(token, user_id, created_at) VALUES (?, ?, ?)",
+        (token, row["id"], now_iso()),
+    )
+    audit(conn, row["id"], "login", {})
+    user = {k: row[k] for k in ("id", "name", "role", "email")}
+    return {"token": token, "user": user}
+
+
+def logout(conn: Any, token: str) -> None:
+    conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+
+
+def user_by_session(conn: Any, token: str) -> dict | None:
+    if not token:
+        return None
+    row = conn.execute(
+        """SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+           WHERE s.token = ? AND u.active = 1""",
+        (token,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def set_password(conn: Any, user_id: int, new_password: str) -> None:
+    if len(new_password or "") < 8:
+        raise OpError("La contraseña debe tener al menos 8 caracteres")
+    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), user_id))
+    conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+
+
+# ================================================================ reuniones (temporizador)
+def _local_now() -> datetime:
+    return datetime.now().astimezone()
+
+
+def running_meeting(conn: Any, user_id: int) -> dict | None:
+    row = conn.execute(
+        "SELECT * FROM meetings WHERE user_id = ? AND end_ts IS NULL ORDER BY id DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def start_meeting(
+    conn: Any,
+    user_id: int,
+    client_id: int | None,
+    process: str = C.LLAMADAS,
+    notes: str = "",
+    now: datetime | None = None,
+) -> dict:
+    """Inicia el temporizador de una reunión o llamada (para no olvidarse de anotarla)."""
+    if running_meeting(conn, user_id):
+        raise OpError("Ya tienes una reunión en curso; detenla antes de iniciar otra", 409)
+    _check_client(conn, client_id)
+    _check_process(process)
+    start = (now or _local_now()).isoformat(timespec="seconds")
+    mid = insert_id(
+        conn,
+        "INSERT INTO meetings(user_id, client_id, process, notes, start_ts) VALUES (?, ?, ?, ?, ?)",
+        (user_id, client_id, process, notes or "", start),
+    )
+    audit(conn, user_id, "meeting_start", {"meeting_id": mid})
+    return running_meeting(conn, user_id)  # type: ignore[return-value]
+
+
+def stop_meeting(
+    conn: Any,
+    user_id: int,
+    client_id: Any = _UNSET,
+    notes: str | None = None,
+    now: datetime | None = None,
+) -> dict:
+    """Detiene la reunión en curso y la registra como bloque manual del día en que empezó."""
+    m = running_meeting(conn, user_id)
+    if not m:
+        raise OpError("No hay ninguna reunión en curso", 404)
+    end = now or _local_now()
+    start = datetime.fromisoformat(m["start_ts"])
+    if start.tzinfo is None:
+        start = start.astimezone()
+    seconds = max(60, int((end - start).total_seconds()))  # mínimo 1 minuto
+    cid = m["client_id"] if client_id is _UNSET else client_id
+    note_txt = notes if notes is not None else m["notes"]
+    label = "Reunión " + start.strftime("%H:%M") + "–" + end.astimezone(start.tzinfo).strftime("%H:%M")
+    bid = add_manual(
+        conn,
+        user_id,
+        start.date().isoformat(),
+        cid,
+        m["process"],
+        seconds,
+        f"{label}. {note_txt}".strip().rstrip("."),
+        tool="Reunión",
+        actor_user=user_id,
+    )
+    conn.execute(
+        "UPDATE meetings SET end_ts = ?, client_id = ?, notes = ?, block_id = ? WHERE id = ?",
+        (end.isoformat(timespec="seconds"), cid, note_txt or "", bid, m["id"]),
+    )
+    return {"meeting_id": m["id"], "block_id": bid, "seconds": seconds}
+
+
+# ================================================================ páginas y apps por cliente
+SITE_LABELS = {  # dominio -> nombre legible
+    "sat.gob.mx": "Portal SAT",
+    "idse.imss.gob.mx": "IMSS IDSE",
+    "imss.gob.mx": "IMSS",
+    "infonavit.org.mx": "INFONAVIT",
+    "web.whatsapp.com": "WhatsApp Web",
+    "mail.google.com": "Gmail",
+    "outlook.office.com": "Outlook Web",
+    "outlook.live.com": "Outlook Web",
+    "teams.microsoft.com": "Teams Web",
+}
+
+
+def site_label(tool: str, process_name: str, url: str) -> tuple[str, str]:
+    """Devuelve (etiqueta, tipo) para un evento: tipo 'web' si hay URL, si no 'app'."""
+    host, _ = C.url_host_path(url)
+    if host:
+        for dom, label in SITE_LABELS.items():
+            if host == dom or host.endswith("." + dom):
+                return label, "web"
+        return host.removeprefix("www."), "web"
+    return tool or C.tool_for(process_name) or "Otro", "app"
+
+
+def _visible_days_filter(viewer: dict, target_id: int, day: str, closed: bool, today: str) -> bool:
+    if viewer["id"] == target_id:
+        return True
+    if viewer["role"] not in ("coordinador", "admin"):
+        return False
+    return closed or day < today  # nunca en tiempo real
+
+
+def sites(
+    conn: Any,
+    viewer: dict,
+    date_from: str,
+    date_to: str,
+    user_id: int | None = None,
+    everyone: bool = False,
+    today: str | None = None,
+) -> list[dict]:
+    """Minutos por página web o aplicación, agrupados por cliente.
+
+    Respeta la privacidad del equipo: los demás usuarios solo se ven en días pasados o cerrados.
+    """
+    today_str = today or date.today().isoformat()
+    if everyone or (user_id is not None and user_id != viewer["id"]):
+        if viewer["role"] not in ("coordinador", "admin"):
+            raise OpError("El contador solo puede consultar su propio rastreo", 403)
+    sql = """SELECT e.user_id, e.day, e.seconds, e.tool, e.process_name, e.url, e.window_title,
+                    COALESCE(b.client_id, e.client_id) AS cid
+             FROM events e LEFT JOIN blocks b ON b.id = e.block_id
+             WHERE e.day BETWEEN ? AND ? AND (b.id IS NULL OR b.status != 'discarded')"""
+    params: list[Any] = [date_from, date_to]
+    if not everyone:
+        sql += " AND e.user_id = ?"
+        params.append(user_id if user_id is not None else viewer["id"])
+    rows = conn.execute(sql, tuple(params)).fetchall()
+
+    closed_cache: dict[tuple[int, str], bool] = {}
+    names = _client_names(conn)
+    agg: dict[tuple, dict] = {}
+    for r in rows:
+        key_c = (r["user_id"], r["day"])
+        if key_c not in closed_cache:
+            closed_cache[key_c] = is_day_closed(conn, r["user_id"], r["day"])
+        if not _visible_days_filter(viewer, r["user_id"], r["day"], closed_cache[key_c], today_str):
+            continue
+        label, kind = site_label(r["tool"], r["process_name"], r["url"])
+        client = names.get(r["cid"]) if r["cid"] else None
+        k = (client or "Sin cliente", label, kind)
+        a = agg.setdefault(k, {"client": k[0], "label": label, "kind": kind, "seconds": 0, "titles": defaultdict(int)})
+        a["seconds"] += int(r["seconds"] or 0)
+        title = (r["window_title"] or "").strip()
+        if title:
+            a["titles"][title[:120]] += int(r["seconds"] or 0)
+    out = []
+    for a in agg.values():
+        top = sorted(a.pop("titles").items(), key=lambda kv: -kv[1])[:3]
+        a["top"] = [{"title": t, "seconds": s} for t, s in top]
+        out.append(a)
+    out.sort(key=lambda x: (x["client"] == "Sin cliente", x["client"], -x["seconds"]))
+    return out
+
+
+# ================================================================ rentabilidad por cliente
+def profitability(conn: Any, date_from: str, date_to: str, user_id: int | None = None) -> list[dict]:
+    """Horas confirmadas por cliente: ingreso (horas × tarifa del cliente), costo (horas × costo del
+    contador) y margen."""
+    sql = """SELECT b.*, u.hourly_cost, c.name AS client_name, c.hourly_rate,
+                    COALESCE((SELECT SUM(seconds) FROM events e WHERE e.block_id = b.id), 0) AS auto
+             FROM blocks b
+             JOIN users u ON u.id = b.user_id
+             LEFT JOIN clients c ON c.id = b.client_id
+             WHERE b.status = 'confirmed' AND b.day BETWEEN ? AND ?"""
+    params: list[Any] = [date_from, date_to]
+    if user_id is not None:
+        sql += " AND b.user_id = ?"
+        params.append(user_id)
+    agg: dict[str, dict] = {}
+    for r in conn.execute(sql, tuple(params)).fetchall():
+        secs = max(0, r["auto"] + r["adjustment_seconds"])
+        name = r["client_name"] or "Sin cliente"
+        a = agg.setdefault(name, {"client": name, "seconds": 0, "revenue": 0.0, "cost": 0.0})
+        a["seconds"] += secs
+        a["revenue"] += secs / 3600 * float(r["hourly_rate"] or 0)
+        a["cost"] += secs / 3600 * float(r["hourly_cost"] or 0)
+    out = []
+    for a in sorted(agg.values(), key=lambda x: -x["revenue"]):
+        margin = a["revenue"] - a["cost"]
+        out.append({
+            "client": a["client"],
+            "seconds": a["seconds"],
+            "hours": round(a["seconds"] / 3600, 2),
+            "revenue": round(a["revenue"], 2),
+            "cost": round(a["cost"], 2),
+            "margin": round(margin, 2),
+            "margin_pct": round(margin / a["revenue"] * 100, 1) if a["revenue"] else None,
+        })
+    return out

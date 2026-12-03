@@ -105,6 +105,21 @@ Antes de cerrar formalmente una jornada (**Corte de Día**):
 
 ---
 
+## Login, Reuniones, Páginas y Apps y Rentabilidad
+
+- **Login con correo y contraseña** (hash PBKDF2, sesiones en la tabla `sessions`). Si el agente no trae `token` fijo, la ventana nativa pide correo y contraseña. El selector libre de usuarios solo aparece con `"autonomous_mode": true` (demo).
+
+  | Usuario | Correo | Contraseña demo | Rol |
+  | :--- | :--- | :--- | :--- |
+  | Ana López | `ana@despacho.mx` | `NextTime123!` | contador |
+  | Carlos Ruiz | `carlos@despacho.mx` | `NextTime123!` | coordinador |
+  | Administrador | `admin@despacho.mx` | `NextTime123!` | admin |
+
+- **Temporizador de reuniones/llamadas**: botón *Iniciar reunión* en el encabezado; al detenerlo se crea un bloque manual "Llamadas y Reuniones" con el cliente elegido (se puede elegir al final si se olvidó al inicio).
+- **Páginas y Apps**: pestaña con minutos por página web (Portal SAT, IMSS IDSE, INFONAVIT, etc.) o aplicación (Excel, COI, NOI…) agrupados por cliente, con las ventanas más usadas. Coordinador y admin pueden ver al equipo, pero solo días pasados o cerrados.
+- **Rentabilidad por cliente** (admin): horas confirmadas × tarifa del cliente (`clients.hourly_rate`) contra horas × costo del contador (`users.hourly_cost`), con margen y %.
+- API: `POST /api/login`, `POST /api/logout`, `PUT /api/me/password`, `/api/meetings/{current,start,stop}`, `GET /api/sites`, `GET /api/reports/profitability`, `GET /api/users`, `PUT /api/users/{id}/cost`.
+
 ## Pruebas Automatizadas
 
 ```bash

@@ -8,6 +8,8 @@ Soporta de manera transparente:
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -45,6 +47,16 @@ DEMO_USERS: list[tuple[int, str, str, str, str, float, int]] = [
     (2, "coordinador", "Carlos Ruiz", "coordinador", "demo-carlos", 220.0, 1),
     (3, "admin", "Administrador", "admin", "demo-admin", 0.0, 1),
 ]
+
+# Login de demostración: correo -> contraseña DEMO_PASSWORD (se guarda con hash PBKDF2)
+DEMO_PASSWORD = "NextTime123!"
+DEMO_EMAILS: dict[int, str] = {
+    1: "ana@despacho.mx",
+    2: "carlos@despacho.mx",
+    3: "admin@despacho.mx",
+}
+# Tarifa por hora que se cobra a cada cliente demo (para Rentabilidad)
+DEMO_RATES: dict[int, float] = {1: 650.0, 2: 550.0, 3: 600.0, 4: 500.0}
 
 DEMO_CLIENTS: list[tuple[int, str, str, str, list[str], list[str], list[str], int]] = [
     (
@@ -97,7 +109,9 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL DEFAULT 'contador',
     token TEXT UNIQUE NOT NULL,
     hourly_cost REAL NOT NULL DEFAULT 0,
-    active INTEGER NOT NULL DEFAULT 1
+    active INTEGER NOT NULL DEFAULT 1,
+    email TEXT,
+    password_hash TEXT
 );
 
 CREATE TABLE IF NOT EXISTS clients (
@@ -108,7 +122,8 @@ CREATE TABLE IF NOT EXISTS clients (
     aspel_empresas TEXT NOT NULL DEFAULT '[]',
     paths TEXT NOT NULL DEFAULT '[]',
     keywords TEXT NOT NULL DEFAULT '[]',
-    active INTEGER NOT NULL DEFAULT 1
+    active INTEGER NOT NULL DEFAULT 1,
+    hourly_rate REAL NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS settings (
@@ -208,6 +223,24 @@ CREATE TABLE IF NOT EXISTS audit_log (
     ts TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS ix_audit_log_user_ts ON audit_log(user_id, ts);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS meetings (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    client_id INTEGER REFERENCES clients(id),
+    process TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    start_ts TEXT NOT NULL,
+    end_ts TEXT,
+    block_id INTEGER REFERENCES blocks(id)
+);
+CREATE INDEX IF NOT EXISTS ix_meetings_user ON meetings(user_id, end_ts);
 """
 
 POSTGRES_SCHEMA = """
@@ -218,7 +251,9 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL DEFAULT 'contador' CHECK (role IN ('admin', 'coordinador', 'contador')),
     token TEXT UNIQUE NOT NULL,
     hourly_cost DOUBLE PRECISION NOT NULL DEFAULT 0,
-    active INTEGER NOT NULL DEFAULT 1
+    active INTEGER NOT NULL DEFAULT 1,
+    email TEXT,
+    password_hash TEXT
 );
 
 CREATE TABLE IF NOT EXISTS clients (
@@ -229,7 +264,8 @@ CREATE TABLE IF NOT EXISTS clients (
     aspel_empresas TEXT NOT NULL DEFAULT '[]',
     paths TEXT NOT NULL DEFAULT '[]',
     keywords TEXT NOT NULL DEFAULT '[]',
-    active INTEGER NOT NULL DEFAULT 1
+    active INTEGER NOT NULL DEFAULT 1,
+    hourly_rate DOUBLE PRECISION NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS settings (
@@ -329,6 +365,24 @@ CREATE TABLE IF NOT EXISTS audit_log (
     ts TEXT NOT NULL DEFAULT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')
 );
 CREATE INDEX IF NOT EXISTS ix_audit_log_user_ts ON audit_log(user_id, ts);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS meetings (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    client_id INTEGER REFERENCES clients(id),
+    process TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    start_ts TEXT NOT NULL,
+    end_ts TEXT,
+    block_id INTEGER REFERENCES blocks(id)
+);
+CREATE INDEX IF NOT EXISTS ix_meetings_user ON meetings(user_id, end_ts);
 """
 
 # Alias retrocompatible
@@ -946,6 +1000,13 @@ def _migrate_existing_schema(conn: DBConnection) -> None:
             if "active" not in user_cols:
                 conn.execute("ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
 
+            for col, ddl in (("email", "TEXT"), ("password_hash", "TEXT")):
+                if col not in user_cols:
+                    conn.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
+        client_cols = {r["name"] for r in conn.execute("PRAGMA table_info(clients)").fetchall()}
+        if client_cols and "hourly_rate" not in client_cols:
+            conn.execute("ALTER TABLE clients ADD COLUMN hourly_rate REAL NOT NULL DEFAULT 0")
+
         idle_cols = {r["name"] for r in conn.execute("PRAGMA table_info(idle_periods)").fetchall()}
         if idle_cols and "source" not in idle_cols:
             conn.execute("ALTER TABLE idle_periods ADD COLUMN source TEXT NOT NULL DEFAULT 'agent'")
@@ -953,6 +1014,10 @@ def _migrate_existing_schema(conn: DBConnection) -> None:
         conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT")
         conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS active INTEGER NOT NULL DEFAULT 1")
         conn.execute("ALTER TABLE idle_periods ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'agent'")
+        conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT")
+        conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT")
+        conn.execute("ALTER TABLE clients ADD COLUMN IF NOT EXISTS hourly_rate DOUBLE PRECISION NOT NULL DEFAULT 0")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email)")
 
 
 def _reset_postgres_sequences(conn: DBConnection) -> None:
@@ -965,6 +1030,47 @@ def _reset_postgres_sequences(conn: DBConnection) -> None:
                     COALESCE((SELECT MAX(id) FROM {table}), 1),
                     (SELECT COUNT(*) > 0 FROM {table})
                 )"""
+        )
+
+
+def hash_password(password: str, salt: bytes | None = None) -> str:
+    """Hash PBKDF2-SHA256 (200 000 iteraciones) en formato `pbkdf2$<iter>$<salt hex>$<hash hex>`."""
+    salt = salt or os.urandom(16)
+    iters = 200_000
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iters)
+    return f"pbkdf2${iters}${salt.hex()}${digest.hex()}"
+
+
+def check_password(password: str, stored: str | None) -> bool:
+    if not stored or not password:
+        return False
+    try:
+        _, iters, salt_hex, digest_hex = stored.split("$")
+        digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt_hex), int(iters))
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(digest.hex(), digest_hex)
+
+
+def _seed_demo_login_and_rates(conn: DBConnection) -> None:
+    """Completa correo/contraseña de usuarios demo y tarifas de clientes demo sin pisar datos reales."""
+    demo_tokens = {u[0]: u[4] for u in DEMO_USERS}
+    for uid, email in DEMO_EMAILS.items():
+        # Solo toca al usuario demo original (mismo id y token demo), nunca a usuarios reales.
+        conn.execute(
+            "UPDATE users SET email = ? WHERE id = ? AND token = ? AND (email IS NULL OR email = '')",
+            (email, uid, demo_tokens[uid]),
+        )
+        conn.execute(
+            """UPDATE users SET password_hash = ?
+               WHERE id = ? AND token = ? AND (password_hash IS NULL OR password_hash = '')""",
+            (hash_password(DEMO_PASSWORD), uid, demo_tokens[uid]),
+        )
+    demo_rfcs = {c[0]: c[3] for c in DEMO_CLIENTS}
+    for cid, rate in DEMO_RATES.items():
+        conn.execute(
+            "UPDATE clients SET hourly_rate = ? WHERE id = ? AND rfc = ? AND hourly_rate = 0",
+            (rate, cid, demo_rfcs[cid]),
         )
 
 
@@ -984,6 +1090,7 @@ def seed_demo(conn: DBConnection) -> None:
                ON CONFLICT DO NOTHING""",
             (cid, name, rs, rfc, json.dumps(emp), json.dumps(paths), json.dumps(kws), active),
         )
+    _seed_demo_login_and_rates(conn)
     _reset_postgres_sequences(conn)
 
 
@@ -1001,6 +1108,8 @@ def init_db(conn: DBConnection, seed: bool = True) -> None:
         )
     if seed and conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         seed_demo(conn)
+    elif seed:
+        _seed_demo_login_and_rates(conn)  # bases demo creadas antes de existir el login
     conn.commit()
 
 
