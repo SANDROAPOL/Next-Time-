@@ -9,12 +9,49 @@ export interface ApiRequestOptions extends RequestInit {
 
 export type UserRole = 'contador' | 'coordinador' | 'admin'
 
-export interface DemoUser {
+export interface SessionUser {
   id: number
   username?: string
   name: string
   role: UserRole
-  token: string
+  email?: string | null
+}
+
+export interface Meeting {
+  id: number
+  user_id: number
+  client_id: number | null
+  process: string
+  notes: string
+  start_ts: string
+  end_ts: string | null
+  block_id: number | null
+}
+
+export interface SiteRow {
+  client: string
+  label: string
+  kind: 'web' | 'app'
+  seconds: number
+  top: { title: string; seconds: number }[]
+}
+
+export interface ProfitRow {
+  client: string
+  seconds: number
+  hours: number
+  revenue: number
+  cost: number
+  margin: number
+  margin_pct: number | null
+}
+
+export interface TeamUser {
+  id: number
+  name: string
+  role: UserRole
+  email?: string | null
+  hourly_cost: number
 }
 
 export interface Client {
@@ -26,6 +63,7 @@ export interface Client {
   paths: string[]
   keywords: string[]
   active: number | boolean
+  hourly_rate?: number
 }
 
 export interface ClientInput {
@@ -36,6 +74,7 @@ export interface ClientInput {
   paths: string[]
   keywords: string[]
   active: boolean
+  hourly_rate?: number
 }
 
 export interface AppSettings {

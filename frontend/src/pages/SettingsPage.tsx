@@ -13,6 +13,7 @@ import {
 } from '../services/timetrackerApi'
 import { useSessionStore } from '../store/sessionStore'
 import { useToastStore } from '../store/toastStore'
+import { PasswordCard, TeamCostCard } from '../components/AccountCards'
 import type { Client, LearnedRule } from '../types/api'
 
 export function SettingsPage() {
@@ -211,6 +212,8 @@ export function SettingsPage() {
               </div>
             )}
           </GlassCard>
+          {isAdmin && <TeamCostCard />}
+          <PasswordCard />
         </>
       )}
     </section>

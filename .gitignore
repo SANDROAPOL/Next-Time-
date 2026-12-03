@@ -11,3 +11,11 @@ build/
 dist/
 agent/config.json
 web/spa/
+
+# Rust / Tauri
+target/
+frontend/dist/
+frontend/src-tauri/gen/
+*.db
+*.db-shm
+*.db-wal

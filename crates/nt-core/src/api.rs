@@ -1,0 +1,526 @@
+//! API HTTP (axum) con el mismo contrato que la versión FastAPI, más login, reuniones,
+//! páginas/apps y rentabilidad. La usa el frontend React (dentro de Tauri o en el navegador).
+
+use crate::classifier as C;
+use crate::db::Db;
+use crate::error::{Error, R};
+use crate::service::{self as S, AgentEvent, BlockPatch, ClientIn, IdleIn};
+use crate::store::{self, User};
+use crate::{p, time};
+use axum::extract::{Path, Query, State};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, patch, post, put};
+use axum::{Json, Router};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+pub struct AppState {
+    pub db: Mutex<Db>,
+}
+
+pub type St = Arc<AppState>;
+
+pub struct ApiErr(u16, String);
+
+impl From<Error> for ApiErr {
+    fn from(e: Error) -> Self {
+        if let Error::Db(m) = &e {
+            tracing::error!("error de base de datos: {m}");
+        }
+        ApiErr(e.status(), e.message())
+    }
+}
+
+impl IntoResponse for ApiErr {
+    fn into_response(self) -> Response {
+        let code = StatusCode::from_u16(self.0).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        (code, Json(json!({"detail": self.1}))).into_response()
+    }
+}
+
+type Res = Result<Json<Value>, ApiErr>;
+
+fn token_of(h: &HeaderMap) -> String {
+    let auth = h.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("");
+    let t = auth.strip_prefix("Bearer ").unwrap_or(auth).trim();
+    if !t.is_empty() {
+        return t.to_string();
+    }
+    h.get("x-user-token").and_then(|v| v.to_str().ok()).unwrap_or("").trim().to_string()
+}
+
+fn auth(db: &mut Db, token: &str) -> R<User> {
+    S::user_for_token(db, token)?.ok_or_else(|| Error::op("Sesión inválida o vencida", 401))
+}
+
+fn require(u: &User, admin_only: bool) -> R<()> {
+    if admin_only && !u.is_admin() {
+        return Err(Error::op("Sólo administradores", 403));
+    }
+    if !admin_only && !u.is_manager() {
+        return Err(Error::op("Sólo coordinadores o administradores", 403));
+    }
+    Ok(())
+}
+
+/// Ejecuta `f` con la base de datos en un hilo de bloqueo, dentro de una transacción.
+async fn run<F>(st: &St, h: &HeaderMap, f: F) -> Res
+where
+    F: FnOnce(&mut Db, &User) -> R<Value> + Send + 'static,
+{
+    let st = st.clone();
+    let token = token_of(h);
+    tokio::task::spawn_blocking(move || {
+        let mut db = st.db.lock().unwrap_or_else(|e| e.into_inner());
+        db.tx(|db| {
+            let u = auth(db, &token)?;
+            f(db, &u)
+        })
+    })
+    .await
+    .map_err(|e| ApiErr(500, e.to_string()))?
+    .map(Json)
+    .map_err(ApiErr::from)
+}
+
+/// Igual que `run` pero sin sesión (login, catálogos públicos).
+async fn run_public<F>(st: &St, f: F) -> Res
+where
+    F: FnOnce(&mut Db) -> R<Value> + Send + 'static,
+{
+    let st = st.clone();
+    tokio::task::spawn_blocking(move || {
+        let mut db = st.db.lock().unwrap_or_else(|e| e.into_inner());
+        db.tx(f)
+    })
+    .await
+    .map_err(|e| ApiErr(500, e.to_string()))?
+    .map(Json)
+    .map_err(ApiErr::from)
+}
+
+fn to_json<T: serde::Serialize>(v: T) -> R<Value> {
+    Ok(serde_json::to_value(v)?)
+}
+
+// ---------------------------------------------------------------- cuerpos y consultas
+#[derive(Deserialize)]
+struct LoginIn {
+    email: String,
+    password: String,
+}
+#[derive(Deserialize)]
+struct PasswordIn {
+    new_password: String,
+}
+#[derive(Deserialize)]
+struct EventBatch {
+    events: Vec<AgentEvent>,
+}
+#[derive(Deserialize, Default)]
+struct DayQ {
+    day: Option<String>,
+    user_id: Option<i64>,
+}
+#[derive(Deserialize)]
+struct RangeQ {
+    date_from: String,
+    date_to: String,
+    user_id: Option<i64>,
+    #[serde(default)]
+    everyone: bool,
+}
+#[derive(Deserialize)]
+struct IdsIn {
+    ids: Vec<i64>,
+    user_id: Option<i64>,
+}
+#[derive(Deserialize)]
+struct SplitIn {
+    seconds: i64,
+    client_id: Option<i64>,
+    process: String,
+    notes: Option<String>,
+}
+#[derive(Deserialize)]
+struct ManualIn {
+    day: String,
+    client_id: Option<i64>,
+    process: String,
+    seconds: i64,
+    #[serde(default)]
+    notes: String,
+    #[serde(default)]
+    phone: bool,
+    user_id: Option<i64>,
+}
+#[derive(Deserialize)]
+struct IdleResolve {
+    action: String,
+    client_id: Option<i64>,
+    process: Option<String>,
+    notes: Option<String>,
+}
+#[derive(Deserialize, Default)]
+struct CloseIn {
+    #[serde(default)]
+    notes: String,
+    user_id: Option<i64>,
+}
+#[derive(Deserialize)]
+struct MeetingStart {
+    client_id: Option<i64>,
+    process: Option<String>,
+    #[serde(default)]
+    notes: String,
+}
+#[derive(Deserialize, Default)]
+struct MeetingStop {
+    #[serde(default, deserialize_with = "some_value")]
+    client_id: Option<Option<i64>>,
+    notes: Option<String>,
+}
+fn some_value<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i64>>, D::Error> {
+    Ok(Some(Option::<i64>::deserialize(d)?))
+}
+#[derive(Deserialize)]
+struct CostIn {
+    hourly_cost: f64,
+}
+
+fn day_or_today(d: Option<String>) -> String {
+    d.unwrap_or_else(time::today)
+}
+
+/// Dueño de los bloques de una acción en lote (o el usuario indicado / el actual).
+fn ids_owner(db: &mut Db, u: &User, ids: &[i64], user_id: Option<i64>) -> R<i64> {
+    if let Some(uid) = user_id {
+        return Ok(uid);
+    }
+    match ids.first() {
+        Some(first) => S::block_owner(db, *first).or(Ok(u.id)),
+        None => Ok(u.id),
+    }
+}
+
+// ---------------------------------------------------------------- router
+pub fn router(state: St, static_dir: Option<PathBuf>) -> Router {
+    let api = Router::new()
+        .route("/api/health", get(|| async { Json(json!({"ok": true, "app": "Next Time", "version": env!("CARGO_PKG_VERSION")})) }))
+        // login
+        .route("/api/login", post(login))
+        .route("/api/logout", post(logout))
+        .route("/api/me", get(me))
+        .route("/api/me/password", put(change_password))
+        // agente
+        .route("/api/agent/config", get(agent_config))
+        .route("/api/agent/events", post(agent_events))
+        .route("/api/agent/idle", post(agent_idle))
+        // catálogos
+        .route("/api/demo/users", get(demo_users))
+        .route("/api/processes", get(|| async { Json(json!(C::PROCESSES)) }))
+        .route("/api/clients", get(clients).post(create_client))
+        .route("/api/clients/{id}", put(update_client))
+        .route("/api/settings", get(settings).put(put_settings))
+        .route("/api/learned-rules", get(learned_rules))
+        .route("/api/users", get(users))
+        .route("/api/users/{id}/cost", put(set_cost))
+        // bandeja, Corte de Día y roles
+        .route("/api/day", get(day_summary))
+        .route("/api/cuts/pending", get(pending_cuts))
+        .route("/api/day/{day}/cut", get(day_cut))
+        .route("/api/day/{day}/close", post(close_day))
+        .route("/api/day/{day}/confirm", post(confirm_day))
+        .route("/api/team/day", get(team_day))
+        .route("/api/team/users/{uid}/day", get(team_user_day))
+        .route("/api/blocks/{id}", patch(patch_block))
+        .route("/api/blocks/confirm", post(confirm_blocks))
+        .route("/api/blocks/merge", post(merge_blocks))
+        .route("/api/blocks/{id}/split", post(split_block))
+        .route("/api/blocks/discard", post(discard_blocks))
+        .route("/api/blocks/manual", post(manual_block))
+        .route("/api/idle/{id}/resolve", post(resolve_idle))
+        // reuniones, páginas y reportes
+        .route("/api/meetings/current", get(meeting_current))
+        .route("/api/meetings/start", post(meeting_start))
+        .route("/api/meetings/stop", post(meeting_stop))
+        .route("/api/sites", get(sites))
+        .route("/api/reports/summary", get(report_summary))
+        .route("/api/reports/profitability", get(report_profitability))
+        .with_state(state);
+
+    let api = api.layer(
+        tower_http::cors::CorsLayer::new()
+            .allow_origin(tower_http::cors::AllowOrigin::predicate(|origin, _| {
+                let o = origin.as_bytes();
+                o.starts_with(b"http://localhost")
+                    || o.starts_with(b"http://127.0.0.1")
+                    || o.starts_with(b"tauri://")
+                    || o.starts_with(b"http://tauri.localhost")
+                    || o.starts_with(b"https://tauri.localhost")
+            }))
+            .allow_methods(tower_http::cors::Any)
+            .allow_headers(tower_http::cors::Any),
+    );
+
+    match static_dir {
+        Some(dir) if dir.join("index.html").exists() => {
+            let index = dir.join("index.html");
+            api.fallback_service(tower_http::services::ServeDir::new(dir).fallback(tower_http::services::ServeFile::new(index)))
+        }
+        _ => api,
+    }
+}
+
+/// Arranca el servidor en `addr` (p. ej. "127.0.0.1:47611").
+pub async fn serve(state: St, addr: &str, static_dir: Option<PathBuf>) -> anyhow::Result<()> {
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    tracing::info!("API de Next Time en http://{addr}");
+    axum::serve(listener, router(state, static_dir)).await?;
+    Ok(())
+}
+
+// ---------------------------------------------------------------- handlers
+async fn login(State(st): State<St>, Json(b): Json<LoginIn>) -> Res {
+    run_public(&st, move |db| S::login(db, &b.email, &b.password)).await
+}
+
+async fn logout(State(st): State<St>, h: HeaderMap) -> Res {
+    let token = token_of(&h);
+    run_public(&st, move |db| {
+        S::logout(db, &token)?;
+        Ok(json!({"ok": true}))
+    })
+    .await
+}
+
+async fn me(State(st): State<St>, h: HeaderMap) -> Res {
+    run(&st, &h, |_, u| Ok(json!({"id": u.id, "name": u.name, "role": u.role, "username": u.username, "email": u.email}))).await
+}
+
+async fn change_password(State(st): State<St>, h: HeaderMap, Json(b): Json<PasswordIn>) -> Res {
+    run(&st, &h, move |db, u| {
+        S::set_password(db, u.id, &b.new_password)?;
+        Ok(json!({"ok": true}))
+    })
+    .await
+}
+
+async fn agent_config(State(st): State<St>, h: HeaderMap) -> Res {
+    run(&st, &h, |db, u| {
+        let s = store::get_settings(db)?;
+        let n = |k: &str, d: f64| store::setting_f64(&s, k, d) as i64;
+        Ok(json!({
+            "user": {"id": u.id, "name": u.name, "role": u.role},
+            "idle_threshold_minutes": n("idle_threshold_minutes", 5.0),
+            "sample_seconds": n("sample_seconds", 2.0),
+            "dead_time_min_minutes": n("dead_time_min_minutes", 10.0),
+            "max_recoverable_idle_minutes": n("max_recoverable_idle_minutes", 240.0),
+        }))
+    })
+    .await
+}
+
+async fn agent_events(State(st): State<St>, h: HeaderMap, Json(b): Json<EventBatch>) -> Res {
+    run(&st, &h, move |db, u| S::ingest_events(db, u.id, &b.events)).await
+}
+
+async fn agent_idle(State(st): State<St>, h: HeaderMap, Json(b): Json<IdleIn>) -> Res {
+    run(&st, &h, move |db, u| S::agent_idle(db, u, &b)).await
+}
+
+async fn demo_users(State(st): State<St>) -> Res {
+    run_public(&st, |db| {
+        Ok(json!(store::load_users(db, true)?
+            .iter()
+            .map(|u| json!({"id": u.id, "username": u.username, "name": u.name, "role": u.role, "email": u.email}))
+            .collect::<Vec<_>>()))
+    })
+    .await
+}
+
+async fn clients(State(st): State<St>, h: HeaderMap) -> Res {
+    run(&st, &h, |db, _| Ok(json!(store::load_clients(db, false)?.iter().map(|c| c.to_json()).collect::<Vec<_>>()))).await
+}
+
+async fn create_client(State(st): State<St>, h: HeaderMap, Json(c): Json<ClientIn>) -> Res {
+    run(&st, &h, move |db, u| {
+        require(u, true)?;
+        S::save_client(db, &c, None)
+    })
+    .await
+}
+
+async fn update_client(State(st): State<St>, h: HeaderMap, Path(id): Path<i64>, Json(c): Json<ClientIn>) -> Res {
+    run(&st, &h, move |db, u| {
+        require(u, true)?;
+        S::save_client(db, &c, Some(id))
+    })
+    .await
+}
+
+async fn settings(State(st): State<St>, h: HeaderMap) -> Res {
+    run(&st, &h, |db, _| to_json(store::get_settings(db)?)).await
+}
+
+async fn put_settings(State(st): State<St>, h: HeaderMap, Json(b): Json<serde_json::Map<String, Value>>) -> Res {
+    run(&st, &h, move |db, u| {
+        require(u, true)?;
+        to_json(S::save_settings(db, &b)?)
+    })
+    .await
+}
+
+async fn learned_rules(State(st): State<St>, h: HeaderMap) -> Res {
+    run(&st, &h, |db, _| to_json(store::learned_rules_json(db)?)).await
+}
+
+async fn users(State(st): State<St>, h: HeaderMap) -> Res {
+    run(&st, &h, |db, u| {
+        require(u, false)?;
+        Ok(json!(store::load_users(db, true)?.iter().map(User::public_json).collect::<Vec<_>>()))
+    })
+    .await
+}
+
+async fn set_cost(State(st): State<St>, h: HeaderMap, Path(id): Path<i64>, Json(b): Json<CostIn>) -> Res {
+    run(&st, &h, move |db, u| {
+        require(u, true)?;
+        if b.hourly_cost < 0.0 {
+            return Err(Error::op("El costo no puede ser negativo", 422));
+        }
+        db.exec("UPDATE users SET hourly_cost = ? WHERE id = ?", p![b.hourly_cost, id])?;
+        Ok(json!({"ok": true}))
+    })
+    .await
+}
+
+async fn day_summary(State(st): State<St>, h: HeaderMap, Query(q): Query<DayQ>) -> Res {
+    run(&st, &h, move |db, u| {
+        let target = q.user_id.unwrap_or(u.id);
+        S::get_day_for_viewer(db, u, target, &day_or_today(q.day), None)
+    })
+    .await
+}
+
+async fn pending_cuts(State(st): State<St>, h: HeaderMap) -> Res {
+    run(&st, &h, |db, u| Ok(json!({"days": S::pending_cut_days(db, u.id, None)?}))).await
+}
+
+async fn day_cut(State(st): State<St>, h: HeaderMap, Path(day): Path<String>, Query(q): Query<DayQ>) -> Res {
+    run(&st, &h, move |db, u| S::get_day_for_viewer(db, u, q.user_id.unwrap_or(u.id), &day, None)).await
+}
+
+async fn close_day(State(st): State<St>, h: HeaderMap, Path(day): Path<String>, body: Option<Json<CloseIn>>) -> Res {
+    let b = body.map(|Json(b)| b).unwrap_or_default();
+    run(&st, &h, move |db, u| S::close_day_cut(db, u, b.user_id.unwrap_or(u.id), &day, &b.notes, None)).await
+}
+
+async fn confirm_day(State(st): State<St>, h: HeaderMap, Path(day): Path<String>, Query(q): Query<DayQ>) -> Res {
+    run(&st, &h, move |db, u| S::confirm_day(db, q.user_id.unwrap_or(u.id), &day, u, None)).await
+}
+
+async fn team_day(State(st): State<St>, h: HeaderMap, Query(q): Query<DayQ>) -> Res {
+    run(&st, &h, move |db, u| to_json(S::list_team_day_status(db, u, &day_or_today(q.day), None)?)).await
+}
+
+async fn team_user_day(State(st): State<St>, h: HeaderMap, Path(uid): Path<i64>, Query(q): Query<DayQ>) -> Res {
+    run(&st, &h, move |db, u| S::get_day_for_viewer(db, u, uid, &day_or_today(q.day), None)).await
+}
+
+async fn patch_block(State(st): State<St>, h: HeaderMap, Path(id): Path<i64>, Json(b): Json<BlockPatch>) -> Res {
+    run(&st, &h, move |db, u| Ok(json!({"id": S::patch_block(db, id, &b, u)?}))).await
+}
+
+async fn confirm_blocks(State(st): State<St>, h: HeaderMap, Json(b): Json<IdsIn>) -> Res {
+    run(&st, &h, move |db, u| {
+        let target = ids_owner(db, u, &b.ids, b.user_id)?;
+        S::confirm(db, target, &b.ids, u, None)
+    })
+    .await
+}
+
+async fn merge_blocks(State(st): State<St>, h: HeaderMap, Json(b): Json<IdsIn>) -> Res {
+    run(&st, &h, move |db, u| {
+        let target = ids_owner(db, u, &b.ids, b.user_id)?;
+        Ok(json!({"id": S::merge(db, target, &b.ids, u, None)?}))
+    })
+    .await
+}
+
+async fn split_block(State(st): State<St>, h: HeaderMap, Path(id): Path<i64>, Json(b): Json<SplitIn>) -> Res {
+    run(&st, &h, move |db, u| {
+        let owner = S::block_owner(db, id)?;
+        Ok(json!({"id": S::split(db, owner, id, b.seconds, b.client_id, &b.process, b.notes.as_deref(), u, None)?}))
+    })
+    .await
+}
+
+async fn discard_blocks(State(st): State<St>, h: HeaderMap, Json(b): Json<IdsIn>) -> Res {
+    run(&st, &h, move |db, u| {
+        let target = ids_owner(db, u, &b.ids, b.user_id)?;
+        S::discard(db, target, &b.ids, u, None)?;
+        Ok(json!({"ok": true}))
+    })
+    .await
+}
+
+async fn manual_block(State(st): State<St>, h: HeaderMap, Json(b): Json<ManualIn>) -> Res {
+    run(&st, &h, move |db, u| {
+        let tool = if b.phone { "Teléfono" } else { "Manual" };
+        let id = S::add_manual(db, b.user_id.unwrap_or(u.id), &b.day, b.client_id, &b.process, b.seconds, &b.notes, tool, u, None)?;
+        Ok(json!({"id": id}))
+    })
+    .await
+}
+
+async fn resolve_idle(State(st): State<St>, h: HeaderMap, Path(id): Path<i64>, Json(b): Json<IdleResolve>) -> Res {
+    run(&st, &h, move |db, u| {
+        let owner = db
+            .one("SELECT user_id FROM idle_periods WHERE id = ?", p![id])?
+            .map(|r| r.i("user_id"))
+            .ok_or_else(|| Error::op("Periodo de inactividad no encontrado", 404))?;
+        S::resolve_idle(db, owner, id, &b.action, b.client_id, b.process.as_deref(), b.notes.as_deref(), u, None)
+    })
+    .await
+}
+
+async fn meeting_current(State(st): State<St>, h: HeaderMap) -> Res {
+    run(&st, &h, |db, u| Ok(json!({"meeting": S::running_meeting(db, u.id)?}))).await
+}
+
+async fn meeting_start(State(st): State<St>, h: HeaderMap, Json(b): Json<MeetingStart>) -> Res {
+    run(&st, &h, move |db, u| {
+        let process = b.process.clone().unwrap_or_else(|| C::LLAMADAS.to_string());
+        Ok(json!({"meeting": S::start_meeting(db, u.id, b.client_id, &process, &b.notes, None)?}))
+    })
+    .await
+}
+
+async fn meeting_stop(State(st): State<St>, h: HeaderMap, body: Option<Json<MeetingStop>>) -> Res {
+    let b = body.map(|Json(b)| b).unwrap_or_default();
+    run(&st, &h, move |db, u| S::stop_meeting(db, u, b.client_id, b.notes.as_deref(), None)).await
+}
+
+async fn sites(State(st): State<St>, h: HeaderMap, Query(q): Query<RangeQ>) -> Res {
+    run(&st, &h, move |db, u| to_json(S::sites(db, u, &q.date_from, &q.date_to, q.user_id, q.everyone, None)?)).await
+}
+
+async fn report_summary(State(st): State<St>, h: HeaderMap, Query(q): Query<RangeQ>) -> Res {
+    run(&st, &h, move |db, u| {
+        require(u, true)?;
+        to_json(S::report(db, &q.date_from, &q.date_to, q.user_id)?)
+    })
+    .await
+}
+
+async fn report_profitability(State(st): State<St>, h: HeaderMap, Query(q): Query<RangeQ>) -> Res {
+    run(&st, &h, move |db, u| {
+        require(u, true)?;
+        to_json(S::profitability(db, &q.date_from, &q.date_to, q.user_id)?)
+    })
+    .await
+}

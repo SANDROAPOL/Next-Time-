@@ -1,0 +1,196 @@
+{
+ "ana": [
+  {
+   "minutes": 3,
+   "process_name": "OUTLOOK.EXE",
+   "window_title": "Bandeja de entrada - ana@despacho.mx - Outlook",
+   "file_path": "",
+   "url": ""
+  },
+  {
+   "minutes": 4,
+   "process_name": "WhatsApp.exe",
+   "window_title": "WhatsApp",
+   "file_path": "",
+   "url": ""
+  },
+  {
+   "minutes": 22,
+   "process_name": "EXCEL.EXE",
+   "window_title": "Prenomina_BS_Sem47.xlsx - Excel",
+   "file_path": "C:\\Users\\ana\\Downloads\\Prenomina_BS_Sem47.xlsx",
+   "url": ""
+  },
+  {
+   "minutes": 8,
+   "process_name": "EXCEL.EXE",
+   "window_title": "Incidencias.xlsx - Excel",
+   "file_path": "Z:\\Despacho\\Clientes\\BS_ECOLOGICO\\2026\\11_Noviembre\\Incidencias.xlsx",
+   "url": ""
+  },
+  {
+   "minutes": 20,
+   "process_name": "chrome.exe",
+   "window_title": "Emitir CFDI 4.0 - Planeta Verde - Google Chrome",
+   "file_path": "",
+   "url": "https://facturacion.midespacho.mx/cfdi/emitir?receptor=PVD180901QW3"
+  },
+  {
+   "minutes": 25,
+   "process_name": "NOI.exe",
+   "window_title": "Aspel-NOI 11.0 - Empresa 04 - BS ECOLOGICO SA DE CV",
+   "file_path": "",
+   "url": ""
+  },
+  {
+   "minutes": 6,
+   "process_name": "Acrobat.exe",
+   "window_title": "Recibos_Nomina_Sem47.pdf - Adobe Acrobat",
+   "file_path": "Z:\\Despacho\\Clientes\\BS_ECOLOGICO\\2026\\11_Noviembre\\Recibos_Nomina_Sem47.pdf",
+   "url": ""
+  },
+  {
+   "minutes": 3,
+   "process_name": "WhatsApp.exe",
+   "window_title": "WhatsApp",
+   "file_path": "",
+   "url": ""
+  },
+  {
+   "minutes": 30,
+   "process_name": "chrome.exe",
+   "window_title": "Declaraciones y pagos - BEC150312AB1 - Google Chrome",
+   "file_path": "",
+   "url": "https://ptscdecprov.clouda.sat.gob.mx/"
+  },
+  {
+   "minutes": 20,
+   "process_name": "EXCEL.EXE",
+   "window_title": "Papel_Trabajo_Impuestos_BS_Ecologico_Nov2026.xlsx - Excel",
+   "file_path": "Z:\\Despacho\\Clientes\\BS_ECOLOGICO\\2026\\11_Noviembre\\Papel_Trabajo_Impuestos_BS_Ecologico_Nov2026.xlsx",
+   "url": ""
+  },
+  {
+   "idle": 14
+  },
+  {
+   "minutes": 6,
+   "process_name": "chrome.exe",
+   "window_title": "Resumen de la jornada - YouTube - Google Chrome",
+   "file_path": "",
+   "url": "https://www.youtube.com/watch?v=abc"
+  },
+  {
+   "minutes": 2,
+   "process_name": "explorer.exe",
+   "window_title": "Z:\\Despacho\\Clientes\\RENACIDO\\2026",
+   "file_path": "Z:\\Despacho\\Clientes\\RENACIDO\\2026",
+   "url": ""
+  },
+  {
+   "minutes": 35,
+   "process_name": "COI.exe",
+   "window_title": "Aspel-COI 10.0 - Empresa 11 - RENACIDO CONSTRUCCIONES S DE RL DE CV",
+   "file_path": "",
+   "url": ""
+  },
+  {
+   "minutes": 12,
+   "process_name": "EXCEL.EXE",
+   "window_title": "Conciliacion bancaria nov.xlsx - Excel",
+   "file_path": "C:\\Users\\ana\\Documents\\Conciliacion bancaria nov.xlsx",
+   "url": ""
+  },
+  {
+   "minutes": 2,
+   "process_name": "OUTLOOK.EXE",
+   "window_title": "RE: Pólizas de octubre - Outlook",
+   "file_path": "",
+   "url": ""
+  },
+  {
+   "minutes": 15,
+   "process_name": "chrome.exe",
+   "window_title": "IDSE - Movimientos afiliatorios - FNO990707KL2 - Google Chrome",
+   "file_path": "",
+   "url": "https://idse.imss.gob.mx/imss/Movimientos.idse"
+  },
+  {
+   "idle": 60
+  },
+  {
+   "minutes": 25,
+   "process_name": "SAE.exe",
+   "window_title": "Aspel-SAE 9.0 - Empresa 07 - PLANETA VERDE DISTRIBUCIONES",
+   "file_path": "",
+   "url": ""
+  },
+  {
+   "minutes": 4,
+   "process_name": "chrome.exe",
+   "window_title": "Complemento de pago Planeta - Gmail - Google Chrome",
+   "file_path": "",
+   "url": "https://mail.google.com/mail/u/0/#inbox"
+  },
+  {
+   "minutes": 12,
+   "process_name": "WhatsApp.exe",
+   "window_title": "WhatsApp",
+   "file_path": "",
+   "url": ""
+  }
+ ],
+ "carlos": [
+  {
+   "minutes": 40,
+   "process_name": "NOI.exe",
+   "window_title": "Aspel-NOI 11.0 - Empresa 02 - FERRETERA DEL NORTE SA DE CV",
+   "file_path": "",
+   "url": ""
+  },
+  {
+   "minutes": 15,
+   "process_name": "EXCEL.EXE",
+   "window_title": "Finiquito_FerreNorte.xlsx - Excel",
+   "file_path": "C:\\Users\\carlos\\Desktop\\Finiquito_FerreNorte.xlsx",
+   "url": ""
+  },
+  {
+   "minutes": 20,
+   "process_name": "COI.exe",
+   "window_title": "Aspel-COI 10.0 - Empresa 07 - PLANETA VERDE DISTRIBUCIONES",
+   "file_path": "",
+   "url": ""
+  }
+ ],
+ "ayer": [
+  {
+   "minutes": 50,
+   "process_name": "NOI.exe",
+   "window_title": "Aspel-NOI 11.0 - Empresa 07 - PLANETA VERDE DISTRIBUCIONES",
+   "file_path": "",
+   "url": ""
+  },
+  {
+   "minutes": 40,
+   "process_name": "COI.exe",
+   "window_title": "Aspel-COI 10.0 - Empresa 04 - BS ECOLOGICO SA DE CV",
+   "file_path": "",
+   "url": ""
+  },
+  {
+   "minutes": 35,
+   "process_name": "chrome.exe",
+   "window_title": "DIOT - RCO200115TT8 - Google Chrome",
+   "file_path": "",
+   "url": "https://www.sat.gob.mx/declaracion/diot"
+  },
+  {
+   "minutes": 25,
+   "process_name": "SAE.exe",
+   "window_title": "Aspel-SAE 9.0 - Empresa 02 - FERRETERA DEL NORTE SA DE CV",
+   "file_path": "",
+   "url": ""
+  }
+ ]
+}

@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = ["crates/nt-core", "crates/nt-agent", "crates/nt-server", "frontend/src-tauri"]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2021"
+license = "UNLICENSED"
+
+[workspace.dependencies]
+anyhow = "1"
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+# dependencias optimizadas también en desarrollo (PBKDF2 y SQLite son lentos sin optimizar)
+[profile.dev.package."*"]
+opt-level = 2

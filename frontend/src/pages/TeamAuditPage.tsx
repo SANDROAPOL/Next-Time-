@@ -16,7 +16,7 @@ import {
 import { useSessionStore } from '../store/sessionStore'
 import { useToastStore } from '../store/toastStore'
 import type { Client, DaySummaryResponse, TeamDayMember, TimeBlock } from '../types/api'
-import { formatClockHM, formatHM, yesterdayIso } from '../utils/formatTime'
+import { todayIso, formatClockHM, formatHM, yesterdayIso } from '../utils/formatTime'
 
 export function TeamAuditPage() {
   const token = useSessionStore((s) => s.token)
@@ -196,7 +196,7 @@ export function TeamAuditPage() {
                           Cerrado
                         </span>
                       ) : (
-                        <span className="status-pill status-pill--open">En curso</span>
+                        <span className="status-pill status-pill--open">{selectedDay < todayIso() ? 'Sin cerrar' : 'En curso'}</span>
                       )}
                     </td>
                     <td>

@@ -38,6 +38,7 @@ export function ClientsPage() {
   const [paths, setPaths] = useState('')
   const [keywords, setKeywords] = useState('')
   const [active, setActive] = useState(true)
+  const [rate, setRate] = useState('0')
 
   const load = useCallback(async () => {
     if (!token) return
@@ -62,6 +63,7 @@ export function ClientsPage() {
     setPaths('')
     setKeywords('')
     setActive(true)
+    setRate('0')
     setModalOpen(true)
   }
 
@@ -74,6 +76,7 @@ export function ClientsPage() {
     setPaths(c.paths.join('\n'))
     setKeywords(c.keywords.join(', '))
     setActive(Boolean(c.active))
+    setRate(String(c.hourly_rate ?? 0))
     setModalOpen(true)
   }
 
@@ -90,6 +93,7 @@ export function ClientsPage() {
         .filter(Boolean),
       keywords: splitLinesOrCommas(keywords),
       active,
+      hourly_rate: Math.max(0, Number(rate.replace(/[$,\s]/g, '')) || 0),
     }
     setBusy(true)
     try {
@@ -185,6 +189,12 @@ export function ClientsPage() {
                     )}
                   </dd>
                 </div>
+                {isAdmin && (
+                  <div>
+                    <dt>Tarifa por hora</dt>
+                    <dd>{c.hourly_rate ? `$${c.hourly_rate.toLocaleString('es-MX')} MXN` : 'Sin capturar'}</dd>
+                  </div>
+                )}
                 <div>
                   <dt>Alias / Palabras clave</dt>
                   <dd>{c.keywords.length ? c.keywords.join(', ') : '—'}</dd>
@@ -244,6 +254,13 @@ export function ClientsPage() {
             onChange={(e) => setKeywords(e.target.value)}
             placeholder="BS, BS Ecologico"
             value={keywords}
+          />
+          <GlassInput
+            hint="Se usa en Rentabilidad: horas confirmadas × tarifa."
+            inputMode="decimal"
+            label="Tarifa por hora que se cobra al cliente (MXN)"
+            onChange={(e) => setRate(e.target.value)}
+            value={rate}
           />
           <label className="checkbox-row">
             <input

@@ -1,0 +1,33 @@
+[package]
+name = "nt-core"
+description = "Motor de Next Time: base de datos, clasificador, englobe, reglas de negocio y API"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+chrono.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+rusqlite = { version = "0.37", features = ["bundled"] }
+postgres = "0.19"
+postgres-native-tls = "0.5"
+native-tls = "0.2"
+regex = "1"
+sha2 = "0.10"
+hmac = "0.12"
+pbkdf2 = "0.12"
+hex = "0.4"
+rand = "0.8"
+base64 = "0.22"
+unicode-normalization = "0.1"
+url = "2"
+axum = "0.8"
+tower-http = { version = "0.6", features = ["fs", "cors"] }
+
+[dev-dependencies]
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"

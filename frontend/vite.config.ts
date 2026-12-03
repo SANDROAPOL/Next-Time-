@@ -5,17 +5,17 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
   return {
-    base: mode === 'production' ? '/static/spa/' : '/',
+    base: './',
     build: {
       emptyOutDir: true,
-      outDir: '../web/spa',
+      outDir: 'dist',
     },
     plugins: [react()],
     server: {
       proxy: {
         '/api': {
           changeOrigin: true,
-          target: env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8000',
+          target: env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:47611',
         },
       },
     },

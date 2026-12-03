@@ -1,0 +1,12 @@
+[package]
+name = "nt-server"
+description = "Servidor de Next Time para el despacho (API + panel web) sin la app de escritorio"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+nt-core = { path = "../nt-core" }
+anyhow.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

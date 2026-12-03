@@ -1,8 +1,15 @@
 import type { ApiErrorPayload, ApiRequestOptions } from '../types/api'
 import { useToastStore } from '../store/toastStore'
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
-const TOKEN_STORAGE_KEY = 'tempo-user-token'
+import { API_BASE_URL } from './runtime'
+
+export const TOKEN_STORAGE_KEY = 'nt-token'
+
+/** Se llama cuando la API responde 401 (sesión vencida o cerrada). */
+let onUnauthorized: (() => void) | null = null
+export function setUnauthorizedHandler(fn: () => void): void {
+  onUnauthorized = fn
+}
 
 export class ApiError extends Error {
   readonly status: number
@@ -60,7 +67,7 @@ export async function apiRequest<T>(
     if (!suppressToast) {
       useToastStore.getState().addToast({
         kind: 'error',
-        title: 'No se pudo conectar con la API',
+        title: 'Sin conexión con Next Time',
         message,
       })
     }
@@ -76,10 +83,14 @@ export async function apiRequest<T>(
       payload = body
     }
     const message = getErrorMessage(payload, `La solicitud falló (${response.status}).`)
+    if (response.status === 401 && !path.includes('login')) {
+      onUnauthorized?.()
+      throw new ApiError(message, 401)
+    }
     if (!suppressToast) {
       useToastStore.getState().addToast({
         kind: 'error',
-        title: 'Error de API',
+        title: 'No se pudo completar',
         message,
       })
     }

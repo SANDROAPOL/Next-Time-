@@ -4,15 +4,66 @@ import type {
   Client,
   ClientInput,
   DaySummaryResponse,
-  DemoUser,
+  Meeting,
+  ProfitRow,
+  SiteRow,
+  TeamUser,
   LearnedRule,
   PendingCutsResponse,
   ReportRow,
   TeamDayMember,
 } from '../types/api'
 
-export function fetchDemoUsers(): Promise<DemoUser[]> {
-  return apiRequest<DemoUser[]>('/demo/users')
+export function fetchUsers(): Promise<TeamUser[]> {
+  return apiRequest<TeamUser[]>('/users')
+}
+
+export function updateUserCost(userId: number, hourlyCost: number): Promise<{ ok: boolean }> {
+  return apiRequest(`/users/${userId}/cost`, {
+    method: 'PUT',
+    body: JSON.stringify({ hourly_cost: hourlyCost }),
+  })
+}
+
+export function changePassword(newPassword: string): Promise<{ ok: boolean }> {
+  return apiRequest('/me/password', {
+    method: 'PUT',
+    body: JSON.stringify({ new_password: newPassword }),
+  })
+}
+
+// ---------------------------------------------------------------- reuniones
+export function fetchCurrentMeeting(): Promise<{ meeting: Meeting | null }> {
+  return apiRequest('/meetings/current', { suppressToast: true })
+}
+
+export function startMeeting(payload: {
+  client_id: number | null
+  notes?: string
+  process?: string
+}): Promise<{ meeting: Meeting }> {
+  return apiRequest('/meetings/start', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+export function stopMeeting(payload: {
+  client_id?: number | null
+  notes?: string
+}): Promise<{ meeting_id: number; block_id: number; seconds: number }> {
+  return apiRequest('/meetings/stop', { method: 'POST', body: JSON.stringify(payload) })
+}
+
+// ---------------------------------------------------------------- páginas y apps / rentabilidad
+export function fetchSites(dateFrom: string, dateTo: string, everyone = false, userId?: number): Promise<SiteRow[]> {
+  const params = new URLSearchParams({ date_from: dateFrom, date_to: dateTo })
+  if (everyone) params.set('everyone', 'true')
+  if (userId !== undefined) params.set('user_id', String(userId))
+  return apiRequest<SiteRow[]>(`/sites?${params.toString()}`)
+}
+
+export function fetchProfitability(dateFrom: string, dateTo: string, userId?: number): Promise<ProfitRow[]> {
+  const params = new URLSearchParams({ date_from: dateFrom, date_to: dateTo })
+  if (userId !== undefined) params.set('user_id', String(userId))
+  return apiRequest<ProfitRow[]>(`/reports/profitability?${params.toString()}`)
 }
 
 export function fetchProcesses(): Promise<string[]> {

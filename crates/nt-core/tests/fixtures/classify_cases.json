@@ -1,0 +1,702 @@
+[
+ {
+  "process_name": "OUTLOOK.EXE",
+  "title": "Bandeja de entrada - ana@despacho.mx - Outlook",
+  "file_path": "",
+  "url": "",
+  "client_id": null,
+  "level": null,
+  "process": "Envío / Gestión de Información",
+  "tool": "Outlook",
+  "signature": null,
+  "norm_title": "bandeja de entrada ana@despacho mx outlook"
+ },
+ {
+  "process_name": "WhatsApp.exe",
+  "title": "WhatsApp",
+  "file_path": "",
+  "url": "",
+  "client_id": null,
+  "level": null,
+  "process": "Envío / Gestión de Información",
+  "tool": "WhatsApp",
+  "signature": null,
+  "norm_title": "whatsapp"
+ },
+ {
+  "process_name": "EXCEL.EXE",
+  "title": "Prenomina_BS_Sem47.xlsx - Excel",
+  "file_path": "C:\\Users\\ana\\Downloads\\Prenomina_BS_Sem47.xlsx",
+  "url": "",
+  "client_id": 1,
+  "level": 3,
+  "process": "Nóminas y Seguridad Social",
+  "tool": "Excel",
+  "signature": [
+   "6bf0a50cd1d78dbe535ec98def945a604d0d4251e7659cd9f81ee8d65c45dd4f",
+   "file_path",
+   "C:\\Users\\ana\\Downloads\\Prenomina_BS_Sem47.xlsx"
+  ],
+  "norm_title": "prenomina bs sem47 xlsx excel"
+ },
+ {
+  "process_name": "EXCEL.EXE",
+  "title": "Incidencias.xlsx - Excel",
+  "file_path": "Z:\\Despacho\\Clientes\\BS_ECOLOGICO\\2026\\11_Noviembre\\Incidencias.xlsx",
+  "url": "",
+  "client_id": 1,
+  "level": 1,
+  "process": "Nóminas y Seguridad Social",
+  "tool": "Excel",
+  "signature": [
+   "404da2325478649df555c5391c99ab4cfff8c71723e72244335b814cb7463cc1",
+   "file_path",
+   "Z:\\Despacho\\Clientes\\BS_ECOLOGICO\\2026\\11_Noviembre\\Incidencias.xlsx"
+  ],
+  "norm_title": "incidencias xlsx excel"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "Emitir CFDI 4.0 - Planeta Verde - Google Chrome",
+  "file_path": "",
+  "url": "https://facturacion.midespacho.mx/cfdi/emitir?receptor=PVD180901QW3",
+  "client_id": 2,
+  "level": 3,
+  "process": "Facturación",
+  "tool": "Chrome",
+  "signature": [
+   "0cc1460065ba3b565e59f104658df0cd360f9b3742d203cd175725c9432dde4d",
+   "url",
+   "facturacion.midespacho.mx/cfdi/emitir?receptor=PVD180901QW3"
+  ],
+  "norm_title": "emitir cfdi 4 0 planeta verde google chrome"
+ },
+ {
+  "process_name": "NOI.exe",
+  "title": "Aspel-NOI 11.0 - Empresa 04 - BS ECOLOGICO SA DE CV",
+  "file_path": "",
+  "url": "",
+  "client_id": 1,
+  "level": 2,
+  "process": "Nóminas y Seguridad Social",
+  "tool": "NOI",
+  "signature": [
+   "a46d31400b8d8a15dcb024b3bf1b750fdc0a6c061328134337cbdb699cc3bbac",
+   "window_title",
+   "Aspel-NOI 11.0 - Empresa 04 - BS ECOLOGICO SA DE CV"
+  ],
+  "norm_title": "aspel noi 11 0 empresa 04 bs ecologico sa de cv"
+ },
+ {
+  "process_name": "Acrobat.exe",
+  "title": "Recibos_Nomina_Sem47.pdf - Adobe Acrobat",
+  "file_path": "Z:\\Despacho\\Clientes\\BS_ECOLOGICO\\2026\\11_Noviembre\\Recibos_Nomina_Sem47.pdf",
+  "url": "",
+  "client_id": 1,
+  "level": 1,
+  "process": "Nóminas y Seguridad Social",
+  "tool": "PDF",
+  "signature": [
+   "29fab20f5eee053d66573bb9ca363b14a829acfa4501a268f45518c1965fa093",
+   "file_path",
+   "Z:\\Despacho\\Clientes\\BS_ECOLOGICO\\2026\\11_Noviembre\\Recibos_Nomina_Sem47.pdf"
+  ],
+  "norm_title": "recibos nomina sem47 pdf adobe acrobat"
+ },
+ {
+  "process_name": "WhatsApp.exe",
+  "title": "WhatsApp",
+  "file_path": "",
+  "url": "",
+  "client_id": null,
+  "level": null,
+  "process": "Envío / Gestión de Información",
+  "tool": "WhatsApp",
+  "signature": null,
+  "norm_title": "whatsapp"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "Declaraciones y pagos - BEC150312AB1 - Google Chrome",
+  "file_path": "",
+  "url": "https://ptscdecprov.clouda.sat.gob.mx/",
+  "client_id": 1,
+  "level": 2,
+  "process": "Contabilidad e Impuestos",
+  "tool": "Chrome",
+  "signature": [
+   "856743128a0dd86b5dc30c1f8d35def627622c33723ee2b46cc9a961bc3ff5ff",
+   "window_title",
+   "Declaraciones y pagos - BEC150312AB1 - Google Chrome"
+  ],
+  "norm_title": "declaraciones y pagos bec150312ab1 google chrome"
+ },
+ {
+  "process_name": "EXCEL.EXE",
+  "title": "Papel_Trabajo_Impuestos_BS_Ecologico_Nov2026.xlsx - Excel",
+  "file_path": "Z:\\Despacho\\Clientes\\BS_ECOLOGICO\\2026\\11_Noviembre\\Papel_Trabajo_Impuestos_BS_Ecologico_Nov2026.xlsx",
+  "url": "",
+  "client_id": 1,
+  "level": 1,
+  "process": "Contabilidad e Impuestos",
+  "tool": "Excel",
+  "signature": [
+   "678715834b530a95f7ef30e75478c8329925c03ab51562724b6c458acae7d5b1",
+   "file_path",
+   "Z:\\Despacho\\Clientes\\BS_ECOLOGICO\\2026\\11_Noviembre\\Papel_Trabajo_Impuestos_BS_Ecologico_Nov2026.xlsx"
+  ],
+  "norm_title": "papel trabajo impuestos bs ecologico nov2026 xlsx excel"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "Resumen de la jornada - YouTube - Google Chrome",
+  "file_path": "",
+  "url": "https://www.youtube.com/watch?v=abc",
+  "client_id": null,
+  "level": null,
+  "process": null,
+  "tool": "Chrome",
+  "signature": [
+   "8a3b9006928f0448843c45bbe70173e87212a05ec85b82d268bfa8492d7f5420",
+   "url",
+   "www.youtube.com/watch?v=abc"
+  ],
+  "norm_title": "resumen de la jornada youtube google chrome"
+ },
+ {
+  "process_name": "explorer.exe",
+  "title": "Z:\\Despacho\\Clientes\\RENACIDO\\2026",
+  "file_path": "Z:\\Despacho\\Clientes\\RENACIDO\\2026",
+  "url": "",
+  "client_id": 3,
+  "level": 1,
+  "process": null,
+  "tool": "Explorador",
+  "signature": [
+   "599a1eac9c53299cda126642b961fe31c739158dd08868cf2befa0624b7f8eaa",
+   "file_path",
+   "Z:\\Despacho\\Clientes\\RENACIDO\\2026"
+  ],
+  "norm_title": "z despacho clientes renacido 2026"
+ },
+ {
+  "process_name": "COI.exe",
+  "title": "Aspel-COI 10.0 - Empresa 11 - RENACIDO CONSTRUCCIONES S DE RL DE CV",
+  "file_path": "",
+  "url": "",
+  "client_id": 3,
+  "level": 2,
+  "process": "Contabilidad e Impuestos",
+  "tool": "COI",
+  "signature": [
+   "fc4da14961a4bb4b0fb79073a9b3bd9cdbc1ac8ec3bfc3f52a74c8b2bca7b282",
+   "window_title",
+   "Aspel-COI 10.0 - Empresa 11 - RENACIDO CONSTRUCCIONES S DE RL DE CV"
+  ],
+  "norm_title": "aspel coi 10 0 empresa 11 renacido construcciones s de rl de cv"
+ },
+ {
+  "process_name": "EXCEL.EXE",
+  "title": "Conciliacion bancaria nov.xlsx - Excel",
+  "file_path": "C:\\Users\\ana\\Documents\\Conciliacion bancaria nov.xlsx",
+  "url": "",
+  "client_id": null,
+  "level": null,
+  "process": "Contabilidad e Impuestos",
+  "tool": "Excel",
+  "signature": [
+   "9c2bb0fe89d29b4cadb9cf266035e4252280b75e9cc785550951ff78464ded0c",
+   "file_path",
+   "C:\\Users\\ana\\Documents\\Conciliacion bancaria nov.xlsx"
+  ],
+  "norm_title": "conciliacion bancaria nov xlsx excel"
+ },
+ {
+  "process_name": "OUTLOOK.EXE",
+  "title": "RE: Pólizas de octubre - Outlook",
+  "file_path": "",
+  "url": "",
+  "client_id": null,
+  "level": null,
+  "process": "Contabilidad e Impuestos",
+  "tool": "Outlook",
+  "signature": [
+   "7d76870d326a6550df8970741bf8e8f5ce4d42169c0e3433684003bbef06076e",
+   "window_title",
+   "RE: Pólizas de octubre - Outlook"
+  ],
+  "norm_title": "re polizas de octubre outlook"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "IDSE - Movimientos afiliatorios - FNO990707KL2 - Google Chrome",
+  "file_path": "",
+  "url": "https://idse.imss.gob.mx/imss/Movimientos.idse",
+  "client_id": 4,
+  "level": 2,
+  "process": "Nóminas y Seguridad Social",
+  "tool": "Chrome",
+  "signature": [
+   "28bc4971e8792dc6d906559478df32340909ffdec51dca0369df19e7cc61d573",
+   "window_title",
+   "IDSE - Movimientos afiliatorios - FNO990707KL2 - Google Chrome"
+  ],
+  "norm_title": "idse movimientos afiliatorios fno990707kl2 google chrome"
+ },
+ {
+  "process_name": "SAE.exe",
+  "title": "Aspel-SAE 9.0 - Empresa 07 - PLANETA VERDE DISTRIBUCIONES",
+  "file_path": "",
+  "url": "",
+  "client_id": 2,
+  "level": 2,
+  "process": "Facturación",
+  "tool": "SAE",
+  "signature": [
+   "83d0298aeaaf7442d059aade1c2436b4c3bd4f2d6a451533aa572ab63c976037",
+   "window_title",
+   "Aspel-SAE 9.0 - Empresa 07 - PLANETA VERDE DISTRIBUCIONES"
+  ],
+  "norm_title": "aspel sae 9 0 empresa 07 planeta verde distribuciones"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "Complemento de pago Planeta - Gmail - Google Chrome",
+  "file_path": "",
+  "url": "https://mail.google.com/mail/u/0/#inbox",
+  "client_id": 2,
+  "level": 3,
+  "process": "Facturación",
+  "tool": "Gmail",
+  "signature": [
+   "741ae44104ad91b94f89a9071de06911b55157cff13e64b5c27d5b7749ff2cde",
+   "window_title",
+   "Complemento de pago Planeta - Gmail - Google Chrome"
+  ],
+  "norm_title": "complemento de pago planeta gmail google chrome"
+ },
+ {
+  "process_name": "WhatsApp.exe",
+  "title": "WhatsApp",
+  "file_path": "",
+  "url": "",
+  "client_id": null,
+  "level": null,
+  "process": "Envío / Gestión de Información",
+  "tool": "WhatsApp",
+  "signature": null,
+  "norm_title": "whatsapp"
+ },
+ {
+  "process_name": "NOI.exe",
+  "title": "Aspel-NOI 11.0 - Empresa 07 - PLANETA VERDE DISTRIBUCIONES",
+  "file_path": "",
+  "url": "",
+  "client_id": 2,
+  "level": 2,
+  "process": "Nóminas y Seguridad Social",
+  "tool": "NOI",
+  "signature": [
+   "2e71939a9b85a2a911171afcee54f7aa4187705efbb9be1a7e8d18b4b4df9e6f",
+   "window_title",
+   "Aspel-NOI 11.0 - Empresa 07 - PLANETA VERDE DISTRIBUCIONES"
+  ],
+  "norm_title": "aspel noi 11 0 empresa 07 planeta verde distribuciones"
+ },
+ {
+  "process_name": "COI.exe",
+  "title": "Aspel-COI 10.0 - Empresa 04 - BS ECOLOGICO SA DE CV",
+  "file_path": "",
+  "url": "",
+  "client_id": 1,
+  "level": 2,
+  "process": "Contabilidad e Impuestos",
+  "tool": "COI",
+  "signature": [
+   "da18fa4896217f8ad833a391c434c74948508ab420c741c43c21bbb47d6f0cba",
+   "window_title",
+   "Aspel-COI 10.0 - Empresa 04 - BS ECOLOGICO SA DE CV"
+  ],
+  "norm_title": "aspel coi 10 0 empresa 04 bs ecologico sa de cv"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "DIOT - RCO200115TT8 - Google Chrome",
+  "file_path": "",
+  "url": "https://www.sat.gob.mx/declaracion/diot",
+  "client_id": 3,
+  "level": 2,
+  "process": "Contabilidad e Impuestos",
+  "tool": "Chrome",
+  "signature": [
+   "43f72e6f4563ae73f80fd55ada117c4ca407c7f1986428792502ed9dccc948f6",
+   "window_title",
+   "DIOT - RCO200115TT8 - Google Chrome"
+  ],
+  "norm_title": "diot rco200115tt8 google chrome"
+ },
+ {
+  "process_name": "SAE.exe",
+  "title": "Aspel-SAE 9.0 - Empresa 02 - FERRETERA DEL NORTE SA DE CV",
+  "file_path": "",
+  "url": "",
+  "client_id": 4,
+  "level": 2,
+  "process": "Facturación",
+  "tool": "SAE",
+  "signature": [
+   "7cc69509e4fddee873a556c971849e6ea303e5bc2182b4684b4af5890fe530f5",
+   "window_title",
+   "Aspel-SAE 9.0 - Empresa 02 - FERRETERA DEL NORTE SA DE CV"
+  ],
+  "norm_title": "aspel sae 9 0 empresa 02 ferretera del norte sa de cv"
+ },
+ {
+  "process_name": "NOI.exe",
+  "title": "Aspel-NOI 11.0 - Empresa 02 - FERRETERA DEL NORTE SA DE CV",
+  "file_path": "",
+  "url": "",
+  "client_id": 4,
+  "level": 2,
+  "process": "Nóminas y Seguridad Social",
+  "tool": "NOI",
+  "signature": [
+   "8e1bad0a713d300096a7b1c3cb920697cf290686378d371c51d5e3ebc5a45561",
+   "window_title",
+   "Aspel-NOI 11.0 - Empresa 02 - FERRETERA DEL NORTE SA DE CV"
+  ],
+  "norm_title": "aspel noi 11 0 empresa 02 ferretera del norte sa de cv"
+ },
+ {
+  "process_name": "EXCEL.EXE",
+  "title": "Finiquito_FerreNorte.xlsx - Excel",
+  "file_path": "C:\\Users\\carlos\\Desktop\\Finiquito_FerreNorte.xlsx",
+  "url": "",
+  "client_id": 4,
+  "level": 3,
+  "process": "Nóminas y Seguridad Social",
+  "tool": "Excel",
+  "signature": [
+   "3c480fbb0059ea889780f2744d4a568ff069614470e7d63bc105b2aa40e702c2",
+   "file_path",
+   "C:\\Users\\carlos\\Desktop\\Finiquito_FerreNorte.xlsx"
+  ],
+  "norm_title": "finiquito ferrenorte xlsx excel"
+ },
+ {
+  "process_name": "COI.exe",
+  "title": "Aspel-COI 10.0 - Empresa 07 - PLANETA VERDE DISTRIBUCIONES",
+  "file_path": "",
+  "url": "",
+  "client_id": 2,
+  "level": 2,
+  "process": "Contabilidad e Impuestos",
+  "tool": "COI",
+  "signature": [
+   "38ca03274864ff972f49f8fa84dafafba7965591a24149c52f1ec8facf6de7e3",
+   "window_title",
+   "Aspel-COI 10.0 - Empresa 07 - PLANETA VERDE DISTRIBUCIONES"
+  ],
+  "norm_title": "aspel coi 10 0 empresa 07 planeta verde distribuciones"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "Declaraciones y pagos - BS ECOLOGICO",
+  "file_path": "",
+  "url": "https://www.sat.gob.mx/declaracion?x=1",
+  "client_id": 1,
+  "level": 3,
+  "process": "Contabilidad e Impuestos",
+  "tool": "Chrome",
+  "signature": [
+   "1c000a333601c0af5895b090b8e320f35209b2c10ea093e896df0b5f0e9b465c",
+   "url",
+   "www.sat.gob.mx/declaracion?x=1"
+  ],
+  "norm_title": "declaraciones y pagos bs ecologico"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "IDSE - Planeta Verde",
+  "file_path": "",
+  "url": "https://idse.imss.gob.mx/imss/",
+  "client_id": 2,
+  "level": 3,
+  "process": "Nóminas y Seguridad Social",
+  "tool": "Chrome",
+  "signature": [
+   "2cc9842003a80d024f754b0b6db91965f64084256cfe5027950e0e5e16ed6b18",
+   "window_title",
+   "IDSE - Planeta Verde"
+  ],
+  "norm_title": "idse planeta verde"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "Facturama - Renacido",
+  "file_path": "",
+  "url": "https://www.facturama.mx/",
+  "client_id": 3,
+  "level": 3,
+  "process": "Facturación",
+  "tool": "Chrome",
+  "signature": [
+   "60702dc35ee0c77a1d4450b3ad23651381542364883674467e300ab347260069",
+   "url",
+   "www.facturama.mx/"
+  ],
+  "norm_title": "facturama renacido"
+ },
+ {
+  "process_name": "EXCEL.EXE",
+  "title": "Papel de trabajo IVA BS Ecologico.xlsx",
+  "file_path": "",
+  "url": "",
+  "client_id": 1,
+  "level": 3,
+  "process": "Contabilidad e Impuestos",
+  "tool": "Excel",
+  "signature": [
+   "5d87d592b14bb02693e75a2405063c1cab88488ec6406119e9b272be33f70cd0",
+   "window_title",
+   "Papel de trabajo IVA BS Ecologico.xlsx"
+  ],
+  "norm_title": "papel de trabajo iva bs ecologico xlsx"
+ },
+ {
+  "process_name": "NOI.exe",
+  "title": "Aspel-NOI 10.0 - Empresa 07 - PLANETA VERDE DISTRIBUCIONES SA DE CV",
+  "file_path": "",
+  "url": "",
+  "client_id": 2,
+  "level": 2,
+  "process": "Nóminas y Seguridad Social",
+  "tool": "NOI",
+  "signature": [
+   "13d3c27002fc78cfa9d39e4b656a9250ff25fe3ff0aa03c4421ac6b345d3884e",
+   "window_title",
+   "Aspel-NOI 10.0 - Empresa 07 - PLANETA VERDE DISTRIBUCIONES SA DE CV"
+  ],
+  "norm_title": "aspel noi 10 0 empresa 07 planeta verde distribuciones sa de cv"
+ },
+ {
+  "process_name": "explorer.exe",
+  "title": "Z:\\Despacho\\Clientes\\RENACIDO\\2026 - Explorador de archivos",
+  "file_path": "",
+  "url": "",
+  "client_id": 3,
+  "level": 1,
+  "process": null,
+  "tool": "Explorador",
+  "signature": [
+   "90621c84e9b79251e215500c1dd944f65797f24cadd3b3d96686a1837e8dc954",
+   "window_title",
+   "Z:\\Despacho\\Clientes\\RENACIDO\\2026 - Explorador de archivos"
+  ],
+  "norm_title": "z despacho clientes renacido 2026 explorador de archivos"
+ },
+ {
+  "process_name": "WhatsApp.exe",
+  "title": "(2) WhatsApp",
+  "file_path": "",
+  "url": "",
+  "client_id": null,
+  "level": null,
+  "process": "Envío / Gestión de Información",
+  "tool": "WhatsApp",
+  "signature": null,
+  "norm_title": "2 whatsapp"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "Gmail",
+  "file_path": "",
+  "url": "https://mail.google.com/mail/u/0/#inbox",
+  "client_id": null,
+  "level": null,
+  "process": "Envío / Gestión de Información",
+  "tool": "Gmail",
+  "signature": null,
+  "norm_title": "gmail"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "Cotización Ferretera del Norte.pdf",
+  "file_path": "",
+  "url": "https://drive.google.com/file/d/abc/view",
+  "client_id": 4,
+  "level": 3,
+  "process": null,
+  "tool": "Chrome",
+  "signature": [
+   "837cbdd7e9a5d3aaa06b9e53f31d804fad6ebc420812335bfeb26bc7ab193662",
+   "url",
+   "drive.google.com/file/d/abc/view"
+  ],
+  "norm_title": "cotizacion ferretera del norte pdf"
+ },
+ {
+  "process_name": "OUTLOOK.EXE",
+  "title": "RE: Nómina sem 47 BS - Outlook",
+  "file_path": "",
+  "url": "",
+  "client_id": 1,
+  "level": 3,
+  "process": "Nóminas y Seguridad Social",
+  "tool": "Outlook",
+  "signature": [
+   "e1ac08f1886681ade31b349909a9acdbd795f5912809ca6612f2f7025dd7815d",
+   "window_title",
+   "RE: Nómina sem 47 BS - Outlook"
+  ],
+  "norm_title": "re nomina sem 47 bs outlook"
+ },
+ {
+  "process_name": "EXCEL.EXE",
+  "title": "Libro1 - Excel",
+  "file_path": "",
+  "url": "",
+  "client_id": null,
+  "level": null,
+  "process": null,
+  "tool": "Excel",
+  "signature": null,
+  "norm_title": "libro1 excel"
+ },
+ {
+  "process_name": "AcroRd32.exe",
+  "title": "CFDI_FNO990707KL2_A123.pdf - Adobe Acrobat Reader (64-bit)",
+  "file_path": "",
+  "url": "",
+  "client_id": 4,
+  "level": 3,
+  "process": "Facturación",
+  "tool": "PDF",
+  "signature": [
+   "f558b787b0c7679382c43bf4ea87a9cdf5f6878ab5985e731533fc141dedae98",
+   "window_title",
+   "CFDI_FNO990707KL2_A123.pdf - Adobe Acrobat Reader (64-bit)"
+  ],
+  "norm_title": "cfdi fno990707kl2 a123 pdf adobe acrobat reader 64 bit"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "YouTube",
+  "file_path": "",
+  "url": "https://www.youtube.com/",
+  "client_id": null,
+  "level": null,
+  "process": null,
+  "tool": "Chrome",
+  "signature": null,
+  "norm_title": "youtube"
+ },
+ {
+  "process_name": "Teams.exe",
+  "title": "Reunión | Planeta Verde | Microsoft Teams",
+  "file_path": "",
+  "url": "",
+  "client_id": 2,
+  "level": 3,
+  "process": "Envío / Gestión de Información",
+  "tool": "Teams",
+  "signature": [
+   "a6dc5c142077b9501e6d36f99fa80947b29db4440b0de3ce99a16dca1a2f3bba",
+   "window_title",
+   "Reunión | Planeta Verde | Microsoft Teams"
+  ],
+  "norm_title": "reunion planeta verde microsoft teams"
+ },
+ {
+  "process_name": "EXCEL.EXE",
+  "title": "Conciliación bancaria Ferretera.xlsx - Excel",
+  "file_path": "/Volumes/Despacho/Clientes/FERRETERA_NORTE/conc.xlsx",
+  "url": "",
+  "client_id": 4,
+  "level": 1,
+  "process": "Contabilidad e Impuestos",
+  "tool": "Excel",
+  "signature": [
+   "369ea6341f757af9223d356588ac3857c3f3a495960de5f18aba9d87965f14e5",
+   "file_path",
+   "/Volumes/Despacho/Clientes/FERRETERA_NORTE/conc.xlsx"
+  ],
+  "norm_title": "conciliacion bancaria ferretera xlsx excel"
+ },
+ {
+  "process_name": "winword.exe",
+  "title": "Contrato RCO.docx - Word",
+  "file_path": "",
+  "url": "",
+  "client_id": 3,
+  "level": 3,
+  "process": null,
+  "tool": "Word",
+  "signature": [
+   "5df9ce51ad562b5b642efb49afc100adb1e9be6707069647bfac8825ac56094b",
+   "window_title",
+   "Contrato RCO.docx - Word"
+  ],
+  "norm_title": "contrato rco docx word"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "Buzón tributario",
+  "file_path": "",
+  "url": "https://wwwmat.sat.gob.mx/",
+  "client_id": null,
+  "level": null,
+  "process": "Contabilidad e Impuestos",
+  "tool": "Chrome",
+  "signature": null,
+  "norm_title": "buzon tributario"
+ },
+ {
+  "process_name": "chrome.exe",
+  "title": "Emitir CFDI",
+  "file_path": "",
+  "url": "facturacion.midespacho.mx/cfdi/emitir?receptor=PVD180901QW3",
+  "client_id": 2,
+  "level": 3,
+  "process": "Facturación",
+  "tool": "Chrome",
+  "signature": [
+   "0cc1460065ba3b565e59f104658df0cd360f9b3742d203cd175725c9432dde4d",
+   "url",
+   "facturacion.midespacho.mx/cfdi/emitir?receptor=PVD180901QW3"
+  ],
+  "norm_title": "emitir cfdi"
+ },
+ {
+  "process_name": "COI.exe",
+  "title": "Aspel-COI 10.0 - Empresa 4",
+  "file_path": "",
+  "url": "",
+  "client_id": 1,
+  "level": 2,
+  "process": "Contabilidad e Impuestos",
+  "tool": "COI",
+  "signature": [
+   "0f481e49accd8d9a8b42e39f18e838586548fe9ed389854b1f4b7626bc00988c",
+   "window_title",
+   "Aspel-COI 10.0 - Empresa 4"
+  ],
+  "norm_title": "aspel coi 10 0 empresa 4"
+ },
+ {
+  "process_name": "Raro.exe",
+  "title": "Algo",
+  "file_path": "",
+  "url": "",
+  "client_id": null,
+  "level": null,
+  "process": null,
+  "tool": "Raro",
+  "signature": [
+   "10a0a3353ead1ea866c2830f0033e1dbece186a69b67e5fcb3cfb0b8565c815c",
+   "window_title",
+   "Algo"
+  ],
+  "norm_title": "algo"
+ }
+]

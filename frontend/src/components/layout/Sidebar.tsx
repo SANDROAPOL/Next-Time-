@@ -1,13 +1,14 @@
 import {
-  BarChart3,
   BriefcaseBusiness,
   ChevronLeft,
-  Clock3,
-  Command,
+  Globe2,
   LayoutDashboard,
   Settings2,
+  TrendingUp,
+  UsersRound,
   X,
 } from 'lucide-react'
+import { BrandMark } from '../brand/BrandMark'
 import { NavLink } from 'react-router-dom'
 import { useSessionStore } from '../../store/sessionStore'
 
@@ -44,12 +45,15 @@ export function Sidebar({
 
   const primaryLinks = [
     { label: 'Mi Día', to: '/', icon: LayoutDashboard },
-    { label: 'Clientes', to: '/projects', icon: BriefcaseBusiness },
+    { label: 'Páginas y apps', to: '/sites', icon: Globe2 },
     ...(role === 'coordinador' || role === 'admin'
-      ? [{ label: 'Auditoría', to: '/history', icon: Clock3 }]
+      ? [{ label: 'Equipo', to: '/history', icon: UsersRound }]
       : []),
     ...(role === 'admin'
-      ? [{ label: 'Reportes', to: '/reports', icon: BarChart3 }]
+      ? [
+          { label: 'Rentabilidad', to: '/reports', icon: TrendingUp },
+          { label: 'Clientes', to: '/projects', icon: BriefcaseBusiness },
+        ]
       : []),
   ]
 
@@ -68,12 +72,10 @@ export function Sidebar({
         className={`glass sidebar${collapsed ? ' sidebar--collapsed' : ''}${mobileOpen ? ' sidebar--mobile-open' : ''}`}
       >
         <div className="sidebar-brand">
-          <span aria-hidden="true" className="brand-mark">
-            <Command size={19} strokeWidth={2.2} />
-          </span>
+          <BrandMark size={36} />
           {!collapsed && (
             <span className="brand-copy">
-              <strong>tempo</strong>
+              <strong>Next Time</strong>
               <small>TIME TRACKER</small>
             </span>
           )}
@@ -96,7 +98,7 @@ export function Sidebar({
           </button>
         </div>
 
-        <div className="sidebar-section-label">{!collapsed && 'NAVEGACIÓN'}</div>
+        <div className="sidebar-section-label">{!collapsed && 'MI TRABAJO'}</div>
         <nav className="sidebar-nav">
           {primaryLinks.map(({ icon: Icon, label, to }) => (
             <NavLink
@@ -110,7 +112,6 @@ export function Sidebar({
             >
               <Icon aria-hidden="true" size={19} strokeWidth={1.8} />
               {!collapsed && <span>{label}</span>}
-              {!collapsed && to === '/' && <span aria-hidden="true" className="nav-active-dot" />}
             </NavLink>
           ))}
         </nav>

@@ -1,0 +1,247 @@
+//! Agente de escritorio de Next Time.
+pub mod agent;
+pub mod collector;
+pub mod http;
+mod protect;
+pub mod queue;
+#[cfg(windows)]
+pub mod windows;
+
+pub use agent::{Agent, AgentConfig, DirectSink, Signal, Sink};
+pub use collector::{system_collector, Collector, WindowInfo};
+pub use http::HttpSink;
+pub use queue::Queue;
+
+#[cfg(test)]
+mod tests {
+    //! Escenarios de tests/test_agent_rdp_offline.py con reloj y ventana simulados.
+    use super::*;
+    use chrono::{DateTime, Duration, FixedOffset};
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct FakeState {
+        info: Option<WindowInfo>,
+        idle: f64,
+        paused: bool,
+    }
+
+    struct Fake(Arc<Mutex<FakeState>>);
+
+    impl Collector for Fake {
+        fn foreground(&mut self) -> Option<WindowInfo> {
+            self.0.lock().unwrap().info.clone()
+        }
+        fn idle_seconds(&mut self) -> f64 {
+            self.0.lock().unwrap().idle
+        }
+        fn session_paused(&mut self) -> bool {
+            self.0.lock().unwrap().paused
+        }
+    }
+
+    struct Rig {
+        agent: Agent,
+        fake: Arc<Mutex<FakeState>>,
+        clock: Arc<Mutex<DateTime<FixedOffset>>>,
+        _dir: tempfile::TempDir,
+    }
+
+    impl Rig {
+        fn new(start: &str) -> Rig {
+            let dir = tempfile::tempdir().unwrap();
+            let q = Queue::open(&dir.path().join("q.db"), &dir.path().join("k")).unwrap();
+            let fake = Arc::new(Mutex::new(FakeState::default()));
+            let clock = Arc::new(Mutex::new(DateTime::parse_from_rfc3339(start).unwrap()));
+            let c2 = clock.clone();
+            let agent = Agent::new(AgentConfig::default(), Box::new(Fake(fake.clone())), q, Box::new(move || *c2.lock().unwrap()));
+            Rig { agent, fake, clock, _dir: dir }
+        }
+        fn win(&self, proc_: &str, title: &str) {
+            self.fake.lock().unwrap().info =
+                Some(WindowInfo { process_name: proc_.into(), window_title: title.into(), ..Default::default() });
+        }
+        fn adv(&self, secs: i64) {
+            *self.clock.lock().unwrap() += Duration::seconds(secs);
+        }
+        fn set(&self, ts: &str) {
+            *self.clock.lock().unwrap() = DateTime::parse_from_rfc3339(ts).unwrap();
+        }
+        fn tick(&mut self) {
+            self.agent.tick().unwrap();
+        }
+        fn events(&mut self) -> Vec<serde_json::Value> {
+            self.agent.queue.peek("event", 1000).unwrap()
+        }
+        fn idles(&mut self) -> Vec<serde_json::Value> {
+            self.agent.queue.peek("idle", 1000).unwrap()
+        }
+    }
+
+    fn secs(v: &serde_json::Value) -> i64 {
+        nt_core::time::seconds_between(v["start"].as_str().unwrap(), v["end"].as_str().unwrap())
+    }
+
+    #[test]
+    fn window_changes_and_five_minute_chunks() {
+        let mut r = Rig::new("2026-11-24T09:00:00-06:00");
+        r.win("EXCEL.EXE", "Nómina BS.xlsx - Excel");
+        r.tick();
+        for _ in 0..4 {
+            r.adv(120);
+            r.tick();
+        }
+        r.win("NOI.exe", "Empresa 04 - BS");
+        r.adv(30);
+        r.tick();
+        let ev = r.events();
+        assert_eq!(ev.len(), 2, "{ev:?}");
+        assert_eq!(secs(&ev[0]), 360); // corte a los 5 min (al siguiente muestreo)
+        assert_eq!(secs(&ev[1]), 150);
+        assert_eq!(ev[1]["window_title"], "Nómina BS.xlsx - Excel");
+    }
+
+    #[test]
+    fn private_processes_lose_title() {
+        let mut r = Rig::new("2026-11-24T09:00:00-06:00");
+        r.win("KeePass.exe", "Banco personal - KeePass");
+        r.tick();
+        r.adv(60);
+        r.win("EXCEL.EXE", "x");
+        r.tick();
+        let ev = r.events();
+        assert_eq!(ev[0]["process_name"], "KeePass.exe");
+        assert_eq!(ev[0]["window_title"], "");
+    }
+
+    #[test]
+    fn idle_stops_clock_at_last_activity_and_queues_recoverable_period() {
+        let mut r = Rig::new("2026-11-24T09:00:00-06:00");
+        r.win("EXCEL.EXE", "a");
+        r.tick();
+        r.adv(600); // 10 min después; lleva 6 min sin tocar nada
+        r.fake.lock().unwrap().idle = 360.0;
+        r.tick();
+        assert!(r.agent.is_idle());
+        let ev = r.events();
+        assert_eq!(secs(&ev[0]), 240); // solo 4 min reales de actividad
+        r.adv(1200);
+        r.fake.lock().unwrap().idle = 0.0;
+        r.tick();
+        let idles = r.idles();
+        assert_eq!(idles.len(), 1);
+        assert_eq!(secs(&idles[0]), 1560); // 26 min fuera de la pantalla
+        assert!(r.agent.wants_sync());
+    }
+
+    #[test]
+    fn rdp_microcut_recoverable_and_overnight_cutoff() {
+        let mut r = Rig::new("2026-11-24T09:00:00-06:00");
+        r.win("COI.exe", "Aspel-COI 10.0 - Empresa 04 - BS ECOLOGICO SA DE CV");
+        r.tick();
+        r.adv(360);
+        r.fake.lock().unwrap().paused = true;
+        r.tick();
+        r.adv(45);
+        r.fake.lock().unwrap().paused = false;
+        r.tick();
+        assert!(r.idles().is_empty(), "microcorte < 2 min se ignora");
+
+        r.adv(60);
+        r.fake.lock().unwrap().paused = true;
+        r.tick();
+        r.adv(180);
+        r.fake.lock().unwrap().paused = false;
+        r.tick();
+        let idles = r.idles();
+        assert_eq!(idles.len(), 1);
+        assert_eq!(secs(&idles[0]), 180);
+
+        r.adv(60);
+        r.fake.lock().unwrap().paused = true;
+        r.tick();
+        r.adv(5 * 3600);
+        r.fake.lock().unwrap().paused = false;
+        r.tick();
+        assert_eq!(r.idles().len(), 1, "una pausa de 5 h no crea inactividad");
+
+        // olvida cerrar sesión: 18:02 -> 08:30 del día siguiente
+        r.set("2026-11-24T18:00:00-06:00");
+        r.tick();
+        r.adv(120);
+        r.fake.lock().unwrap().idle = 300.0;
+        r.tick();
+        r.set("2026-11-25T08:30:00-06:00");
+        r.fake.lock().unwrap().idle = 52_200.0;
+        r.tick();
+        r.fake.lock().unwrap().idle = 0.0;
+        r.tick();
+        assert_eq!(r.idles().len(), 1);
+        // la noche no se registra: ningún evento termina después de las 18:02 ni cruza el día
+        assert!(r.events().iter().all(|e| e["end"].as_str().unwrap() <= "2026-11-24T18:02:00-06:00"));
+        assert!(r.agent.wants_sync());
+    }
+
+    #[test]
+    fn events_are_split_at_midnight() {
+        let mut r = Rig::new("2026-11-24T23:58:00-06:00");
+        r.win("EXCEL.EXE", "a");
+        r.tick();
+        r.adv(240);
+        r.tick();
+        let ev = r.events();
+        assert_eq!(ev.len(), 2);
+        assert_eq!(ev[0]["end"], "2026-11-25T00:00:00-06:00");
+        assert_eq!(secs(&ev[1]), 120);
+    }
+
+    #[test]
+    fn manual_pause_closes_current_event() {
+        let mut r = Rig::new("2026-11-24T09:00:00-06:00");
+        r.win("EXCEL.EXE", "a");
+        r.tick();
+        r.adv(90);
+        r.agent.set_paused(true).unwrap();
+        r.adv(600);
+        r.tick();
+        assert_eq!(r.events().len(), 1);
+        assert_eq!(secs(&r.events()[0]), 90);
+        r.agent.set_paused(false).unwrap();
+        r.tick();
+        r.adv(30);
+        r.win("NOI.exe", "b");
+        r.tick();
+        assert_eq!(r.events().len(), 2);
+    }
+
+    #[test]
+    fn sync_to_core_database_and_offline_queue() {
+        let state = Arc::new(nt_core::api::AppState { db: Mutex::new(nt_core::open_db(":memory:", true).unwrap()) });
+        let sink = DirectSink { state: state.clone(), token: "demo-ana".into() };
+        let mut r = Rig::new("2026-11-24T09:00:00-06:00");
+        r.win("NOI.exe", "Aspel-NOI 11.0 - Empresa 04 - BS ECOLOGICO SA DE CV");
+        r.tick();
+        r.adv(600);
+        r.fake.lock().unwrap().idle = 400.0;
+        r.tick();
+        r.adv(600);
+        r.fake.lock().unwrap().idle = 0.0;
+        r.tick();
+
+        // sin conexión (o sesión inválida): todo se queda en la cola cifrada
+        let bad = DirectSink { state: state.clone(), token: "nadie".into() };
+        assert!(r.agent.sync(&bad).is_err());
+        assert_eq!(r.agent.queued(), 2);
+
+        let sent = r.agent.sync(&sink).unwrap();
+        assert_eq!(sent, 2);
+        assert_eq!(r.agent.queued(), 0);
+        let sig = r.agent.take_signals();
+        assert!(matches!(sig[0], Signal::IdleNeedsDecision { minutes: 17, .. }), "{sig:?}");
+
+        let mut db = state.db.lock().unwrap();
+        let blocks = nt_core::service::serialize_blocks(&mut db, 1, "2026-11-24").unwrap();
+        assert_eq!(blocks[0]["client_id"], 1);
+        assert_eq!(blocks[0]["total_seconds"], 200); // 600 s - 400 s de inactividad
+    }
+}

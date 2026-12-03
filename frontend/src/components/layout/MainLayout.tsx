@@ -3,7 +3,6 @@ import { useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
-import { ToastViewport } from '../ui/ToastViewport'
 
 export function MainLayout() {
   const [collapsed, setCollapsed] = useState(false)
@@ -31,7 +30,6 @@ export function MainLayout() {
           </motion.div>
         </main>
       </div>
-      <ToastViewport />
     </div>
   )
 }

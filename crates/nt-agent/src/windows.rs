@@ -1,0 +1,221 @@
+//! Colector para Windows / Windows Server con Escritorio Remoto (RDP).
+//!
+//! * Ventana activa y proceso: `GetForegroundWindow` + `QueryFullProcessImageNameW`.
+//! * Inactividad: `GetLastInputInfo` (aritmética de 32 bits para equipos encendidos > 49 días).
+//! * Sesión pausada: RDP desconectado (`WTSQuerySessionInformationW`) o escritorio bloqueado.
+//! * URL del navegador: UI Automation sobre la barra de direcciones de esa ventana (aislado por sesión).
+//! * Ruta del archivo de Excel/Word: COM (`ActiveWorkbook.FullName` / `ActiveDocument.FullName`).
+//!
+//! Lo costoso (URL y ruta) se resuelve solo cuando cambia la ventana o su título.
+
+use crate::collector::{Collector, WindowInfo};
+use std::collections::HashMap;
+use windows::core::{BSTR, GUID, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, HWND};
+use windows::Win32::System::Com::{
+    CLSIDFromProgID, CoCreateInstance, CoInitializeEx, IDispatch, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+    DISPATCH_PROPERTYGET, DISPPARAMS,
+};
+use windows::Win32::System::Ole::GetActiveObject;
+use windows::Win32::System::RemoteDesktop::{
+    WTSActive, WTSConnectState, WTSFreeMemory, WTSQuerySessionInformationW, WTS_CONNECTSTATE_CLASS,
+    WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION,
+};
+use windows::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop, SwitchDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_SWITCHDESKTOP};
+use windows::Win32::System::SystemInformation::GetTickCount64;
+use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows::Win32::System::Variant::{VARIANT, VT_BSTR, VT_DISPATCH};
+use windows::Win32::UI::Accessibility::{
+    CUIAutomation, IUIAutomation, TreeScope_Descendants, UIA_ControlTypePropertyId, UIA_EditControlTypeId,
+    UIA_ValueValuePropertyId,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId};
+
+const BROWSERS: [&str; 5] = ["chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "opera.exe"];
+const LOCK_PROCESSES: [&str; 2] = ["lockapp.exe", "logonui.exe"];
+
+pub struct WindowsCollector {
+    uia: Option<IUIAutomation>,
+    /// (hwnd, título) -> (url, ruta) ya resueltos
+    cache: HashMap<(isize, String), (String, String)>,
+}
+
+/// Milisegundos transcurridos en aritmética modular de 32 bits (como la versión Python).
+pub fn elapsed_tick_ms(now_tick: u64, event_tick: u32) -> u32 {
+    (now_tick as u32).wrapping_sub(event_tick)
+}
+
+impl WindowsCollector {
+    pub fn new() -> Self {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        }
+        let uia: Option<IUIAutomation> = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok() };
+        WindowsCollector { uia, cache: HashMap::new() }
+    }
+
+    fn process_name(pid: u32) -> String {
+        unsafe {
+            let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return String::new() };
+            let mut buf = [0u16; 1024];
+            let mut len = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+            let _ = CloseHandle(h);
+            if !ok {
+                return String::new();
+            }
+            let full = String::from_utf16_lossy(&buf[..len as usize]);
+            full.rsplit(['\\', '/']).next().unwrap_or("").to_string()
+        }
+    }
+
+    fn browser_url(&self, hwnd: HWND) -> String {
+        let Some(uia) = &self.uia else { return String::new() };
+        unsafe {
+            let Ok(el) = uia.ElementFromHandle(hwnd) else { return String::new() };
+            let Ok(cond) = uia.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(UIA_EditControlTypeId.0)) else {
+                return String::new();
+            };
+            let Ok(edit) = el.FindFirst(TreeScope_Descendants, &cond) else { return String::new() };
+            match edit.GetCurrentPropertyValue(UIA_ValueValuePropertyId) {
+                Ok(v) => variant_string(&v).trim().to_string(),
+                Err(_) => String::new(),
+            }
+        }
+    }
+
+    /// Ruta completa del libro/documento activo de Excel o Word vía COM.
+    fn office_path(process: &str) -> String {
+        let (prog, prop) = match process.to_lowercase().as_str() {
+            "excel.exe" => ("Excel.Application", "ActiveWorkbook"),
+            "winword.exe" => ("Word.Application", "ActiveDocument"),
+            _ => return String::new(),
+        };
+        unsafe {
+            let prog_w: Vec<u16> = prog.encode_utf16().chain(Some(0)).collect();
+            let Ok(clsid) = CLSIDFromProgID(PCWSTR(prog_w.as_ptr())) else { return String::new() };
+            let mut unk = None;
+            if GetActiveObject(&clsid, None, &mut unk).is_err() {
+                return String::new();
+            }
+            let Some(app) = unk.and_then(|u| windows::core::Interface::cast::<IDispatch>(&u).ok()) else { return String::new() };
+            let Some(doc) = get_prop(&app, prop).and_then(|v| variant_dispatch(&v)) else { return String::new() };
+            get_prop(&doc, "FullName").map(|v| variant_string(&v)).unwrap_or_default()
+        }
+    }
+}
+
+impl Default for WindowsCollector {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+unsafe fn get_prop(obj: &IDispatch, name: &str) -> Option<VARIANT> {
+    let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+    let names = [PCWSTR(wide.as_ptr())];
+    let mut dispid = 0i32;
+    obj.GetIDsOfNames(&GUID::zeroed(), names.as_ptr(), 1, 0x0800, &mut dispid).ok()?;
+    let mut result = VARIANT::default();
+    obj.Invoke(dispid, &GUID::zeroed(), 0, DISPATCH_PROPERTYGET, &DISPPARAMS::default(), Some(&mut result), None, None).ok()?;
+    Some(result)
+}
+
+unsafe fn variant_string(v: &VARIANT) -> String {
+    let raw = &v.Anonymous.Anonymous;
+    if raw.vt == VT_BSTR {
+        let b: &BSTR = &raw.Anonymous.bstrVal;
+        return b.to_string();
+    }
+    String::new()
+}
+
+unsafe fn variant_dispatch(v: &VARIANT) -> Option<IDispatch> {
+    let raw = &v.Anonymous.Anonymous;
+    if raw.vt == VT_DISPATCH {
+        return (*raw.Anonymous.pdispVal).clone();
+    }
+    None
+}
+
+impl Collector for WindowsCollector {
+    fn foreground(&mut self) -> Option<WindowInfo> {
+        unsafe {
+            let hwnd = GetForegroundWindow();
+            if hwnd.0.is_null() {
+                return None;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            let process_name = Self::process_name(pid);
+            if process_name.is_empty() || LOCK_PROCESSES.contains(&process_name.to_lowercase().as_str()) {
+                return None;
+            }
+            let len = GetWindowTextLengthW(hwnd);
+            let mut buf = vec![0u16; (len as usize) + 1];
+            let n = GetWindowTextW(hwnd, &mut buf);
+            let title = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+
+            let key = (hwnd.0 as isize, title.clone());
+            let (url, file_path) = match self.cache.get(&key) {
+                Some(v) => v.clone(),
+                None => {
+                    let lower = process_name.to_lowercase();
+                    let url = if BROWSERS.contains(&lower.as_str()) { self.browser_url(hwnd) } else { String::new() };
+                    let path = Self::office_path(&process_name);
+                    if self.cache.len() > 500 {
+                        self.cache.clear();
+                    }
+                    self.cache.insert(key, (url.clone(), path.clone()));
+                    (url, path)
+                }
+            };
+            Some(WindowInfo { process_name, window_title: title, file_path, url })
+        }
+    }
+
+    fn idle_seconds(&mut self) -> f64 {
+        unsafe {
+            let mut lii = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+            if !GetLastInputInfo(&mut lii).as_bool() {
+                return 0.0;
+            }
+            elapsed_tick_ms(GetTickCount64(), lii.dwTime) as f64 / 1000.0
+        }
+    }
+
+    fn session_paused(&mut self) -> bool {
+        unsafe {
+            let mut buf = PWSTR::null();
+            let mut bytes = 0u32;
+            if WTSQuerySessionInformationW(Some(WTS_CURRENT_SERVER_HANDLE), WTS_CURRENT_SESSION, WTSConnectState, &mut buf, &mut bytes).is_ok()
+                && !buf.is_null()
+            {
+                let state = *(buf.0 as *const WTS_CONNECTSTATE_CLASS);
+                WTSFreeMemory(buf.0 as *mut _);
+                if state != WTSActive {
+                    return true;
+                }
+            }
+            match OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_SWITCHDESKTOP) {
+                Ok(h) => {
+                    let unlocked = SwitchDesktop(h).is_ok();
+                    let _ = CloseDesktop(h);
+                    !unlocked
+                }
+                Err(_) => true,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn tick_wraparound() {
+        assert_eq!(super::elapsed_tick_ms(5_000, 4_000), 1_000);
+        // GetTickCount64 pasó de 2^32 y dwTime se reinició
+        assert_eq!(super::elapsed_tick_ms((1u64 << 32) + 500, u32::MAX - 499), 1_000);
+    }
+}
