@@ -1,0 +1,10 @@
+# Servidor + bandeja web
+fastapi>=0.110
+uvicorn>=0.29
+# Agente local
+requests>=2.31
+psutil>=5.9
+cryptography>=42
+# Pruebas
+pytest>=8
+httpx>=0.27

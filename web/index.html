@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Time Tracker · Resumen de Actividades</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --card: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e6e5df;
+    --lemon: #f2d230; --lemon-ink: #4a3f00; --lemon-soft: #fdf6cc;
+    --amber: #b45309; --amber-soft: #fff4e0; --green: #15803d; --green-soft: #e8f6ec;
+    --red: #b91c1c; --blue: #1d4ed8; --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 24px; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+  .brand i { width: 26px; height: 26px; border-radius: 50%; background: var(--lemon); display: grid; place-items: center; font-style: normal; font-size: 13px; color: var(--lemon-ink); }
+  nav { display: flex; gap: 4px; margin-left: 12px; }
+  nav button { border: 0; background: none; padding: 7px 12px; border-radius: 8px; cursor: pointer; color: var(--muted); }
+  nav button.on { background: var(--lemon-soft); color: var(--lemon-ink); font-weight: 600; }
+  .spacer { flex: 1; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 60px; }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn { border: 1px solid var(--line); background: var(--card); padding: 7px 12px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+  .btn:hover { border-color: #cfcdc4; }
+  .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .btn.lemon { background: var(--lemon); border-color: var(--lemon); color: var(--lemon-ink); font-weight: 600; }
+  .btn.ghost { border-color: transparent; background: none; color: var(--muted); padding: 5px 8px; }
+  .btn.ghost:hover { background: #f0efea; color: var(--ink); }
+  .btn.danger { color: var(--red); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  select, input[type=text], input[type=number], input[type=date], textarea { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 6px 8px; }
+  h1 { font-size: 20px; margin: 0; }
+  .sub { color: var(--muted); }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 16px 0; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+  .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .stat.warn b { color: var(--amber); }
+  .stat.ok b { color: var(--green); }
+  .idle { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--lemon-soft); border: 1px solid #efe1a0; border-radius: var(--radius); padding: 10px 14px; margin-bottom: 10px; }
+  .idle .msg { flex: 1; min-width: 260px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; }
+  .toolbar { display: flex; gap: 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); background: #fbfbf9; }
+  td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr.blk:hover td { background: #fcfcfa; }
+  tr.confirmed td { background: #fafdfb; }
+  tr.confirmed td, tr.confirmed select { color: #4b5563; }
+  tr.discarded td { opacity: .5; text-decoration: line-through; }
+  td.sel { width: 34px; }
+  td select { width: 100%; min-width: 150px; max-width: 240px; }
+  select.unk { border-color: #f1c58a; background: var(--amber-soft); color: var(--amber); font-weight: 600; }
+  .time { font-variant-numeric: tabular-nums; font-weight: 600; border: 1px dashed transparent; background: none; padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+  .time:hover { border-color: #cfcdc4; }
+  .time small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .chip { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: #eee; color: #333; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; }
+  .badge.auto { color: var(--blue); border-color: #c9d6fb; background: #f2f5ff; }
+  .badge.adjusted { color: #7c3aed; border-color: #ddd0fb; background: #f7f2ff; }
+  .badge.manual { color: #374151; background: #f3f4f6; }
+  .status-ok { color: var(--green); font-weight: 600; font-size: 12px; white-space: nowrap; }
+  .exp { cursor: pointer; color: var(--muted); border: 0; background: none; padding: 2px 4px; }
+  tr.detail td { background: #fbfbf9; padding: 0 10px 12px 44px; }
+  .files { width: 100%; font-size: 12.5px; }
+  .files td { border: 0; padding: 3px 8px 3px 0; }
+  .files .path { color: var(--muted); font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; word-break: break-all; }
+  .meta { color: var(--muted); font-size: 12px; padding: 8px 0 4px; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  dialog { border: 0; border-radius: 14px; padding: 0; width: min(460px, 94vw); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(20,20,15,.35); }
+  .dlg { padding: 18px 20px; display: grid; gap: 10px; }
+  .dlg h3 { margin: 0 0 4px; }
+  .dlg label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+  .dlg .hm { display: flex; gap: 8px; align-items: center; }
+  .dlg .hm input { width: 80px; }
+  .dlg .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+  .check { display: flex !important; grid-template-columns: none !important; flex-direction: row; align-items: center; gap: 8px; color: var(--ink) !important; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; opacity: 0; transition: .25s; pointer-events: none; z-index: 50; }
+  #toast.on { opacity: 1; }
+  .clients { display: grid; gap: 12px; }
+  .client { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .client label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+  .client textarea { min-height: 64px; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
+  .client .full { grid-column: 1 / -1; }
+  .hidden { display: none !important; }
+  @media (max-width: 800px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    header { flex-wrap: wrap; padding: 10px 14px; }
+    main { padding: 14px; }
+    .client { grid-template-columns: 1fr; }
+    th:nth-child(4), td:nth-child(4) { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><i>⏱</i> Time Tracker</div>
+  <nav>
+    <button data-tab="day" class="on">Resumen del día</button>
+    <button data-tab="catalog">Catálogo de clientes</button>
+    <button data-tab="report">Reporte confirmado</button>
+  </nav>
+  <div class="spacer"></div>
+  <label class="sub">Usuario <select id="user"></select></label>
+</header>
+
+<main>
+  <!-- ======================= BANDEJA ======================= -->
+  <section id="tab-day">
+    <div class="row">
+      <div>
+        <h1>Resumen de Actividades del Día</h1>
+        <div class="sub" id="dayLabel"></div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn ghost" id="prev" title="Día anterior">◀</button>
+      <input type="date" id="day">
+      <button class="btn ghost" id="next" title="Día siguiente">▶</button>
+      <button class="btn" id="refresh" title="Actualizar">↻</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b id="sTracked">0:00</b><span>Tiempo registrado</span></div>
+      <div class="stat ok"><b id="sConfirmed">0:00</b><span>Confirmado</span></div>
+      <div class="stat"><b id="sPending">0:00</b><span>Pendiente de revisar</span></div>
+      <div class="stat warn"><b id="sUnk">0:00</b><span>Sin clasificar</span></div>
+    </div>
+
+    <div id="idleBox"></div>
+
+    <div class="card">
+      <div class="toolbar">
+        <button class="btn lemon" id="addManual">+ Agregar Actividad Manual</button>
+        <span class="sub" id="selInfo"></span>
+        <button class="btn" id="bConfirm" disabled>Confirmar</button>
+        <button class="btn" id="bMerge" disabled>Fusionar</button>
+        <button class="btn danger" id="bDiscard" disabled>Descartar</button>
+        <div class="spacer"></div>
+        <label class="sub check"><input type="checkbox" id="showDiscarded"> Ver descartados</label>
+        <button class="btn primary" id="confirmAll">Confirmar Todo el Día</button>
+      </div>
+      <table>
+        <thead><tr>
+          <th><input type="checkbox" id="selAll"></th>
+          <th>Cliente</th><th>Proceso / Tarea</th><th>Trazabilidad</th>
+          <th>Tiempo total</th><th>Origen</th><th></th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="empty hidden">No hay actividades registradas este día.</div>
+    </div>
+  </section>
+
+  <!-- ======================= CATÁLOGO ======================= -->
+  <section id="tab-catalog" class="hidden">
+    <div class="row" style="margin-bottom:14px">
+      <div>
+        <h1>Catálogo de clientes: reglas de detección</h1>
+        <div class="sub">Rutas raíz (Nivel 1), empresa Aspel / RFC (Nivel 2) y alias (Nivel 3). Al guardar se reclasifica lo pendiente.</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn lemon" id="newClient">+ Nuevo cliente</button>
+    </div>
+    <div class="card" style="padding:12px 14px;margin-bottom:14px">
+      <div class="row">
+        <b>Parámetros</b>
+        <label class="sub">Pausar tras <input type="number" id="idleMin" min="3" max="10" style="width:64px"> min sin actividad (3–10)</label>
+        <label class="sub">Herencia de mensajería: <input type="number" id="ctxMin" min="1" max="5" style="width:64px"> min</label>
+        <button class="btn" id="saveSettings">Guardar parámetros</button>
+      </div>
+    </div>
+    <div class="clients" id="clients"></div>
+  </section>
+
+  <!-- ======================= REPORTE ======================= -->
+  <section id="tab-report" class="hidden">
+    <div class="row" style="margin-bottom:14px">
+      <div><h1>Tiempo confirmado por cliente y proceso</h1>
+        <div class="sub">Sólo bloques confirmados en la bandeja: base para rentabilidad y costeo.</div></div>
+      <div class="spacer"></div>
+      <input type="date" id="rFrom"> <input type="date" id="rTo"> <button class="btn" id="rGo">Ver</button>
+    </div>
+    <div class="card"><table><thead><tr><th>Cliente</th><th>Proceso</th><th>Tiempo</th><th>Costo estimado</th></tr></thead>
+      <tbody id="rRows"></tbody></table></div>
+  </section>
+</main>
+
+<dialog id="dlg"><form method="dialog" class="dlg" id="dlgForm"></form></dialog>
+<div id="toast"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const state = { token: localStorage.getItem("tt_token") || "demo-ana", day: new Date().toLocaleDateString("en-CA"),
+                clients: [], processes: [], data: null, selected: new Set(), open: new Set(), me: null };
+
+const TOOL_COLORS = {
+  Excel: ["#e3f3e8", "#166534"], Word: ["#e5edfd", "#1e40af"], NOI: ["#fde8e8", "#991b1b"], COI: ["#fde8e8", "#991b1b"],
+  SAE: ["#fde8e8", "#991b1b"], PDF: ["#fde4e1", "#b42318"], Chrome: ["#e6effe", "#1d4ed8"], Edge: ["#e3f2fb", "#0369a1"],
+  Firefox: ["#fff0e2", "#c2410c"], Safari: ["#e3f2fb", "#0369a1"], WhatsApp: ["#dcf7e3", "#15803d"],
+  Outlook: ["#e1ecfb", "#1e3a8a"], Gmail: ["#fde8e6", "#b91c1c"], Correo: ["#e1ecfb", "#1e3a8a"],
+  Explorador: ["#fdf6cc", "#713f12"], "Teléfono": ["#efe7fd", "#6d28d9"], Manual: ["#efefec", "#44403c"], Teams: ["#ebe9fd", "#4338ca"],
+};
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { "Content-Type": "application/json", Authorization: "Bearer " + state.token, ...(opts.headers || {}) },
+                                body: opts.body ? JSON.stringify(opts.body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { toast(j.detail ? (typeof j.detail === "string" ? j.detail : "Datos inválidos") : "Error " + r.status); throw new Error(j.detail); }
+  return j;
+}
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2600); }
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const hhmm = s => { s = Math.max(0, Math.round(s / 60)); return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0"); };
+const clock = iso => iso ? new Date(iso).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "";
+const chip = t => { const [bg, fg] = TOOL_COLORS[t] || ["#eee", "#333"]; return `<span class="chip" style="background:${bg};color:${fg}">${esc(t)}</span>`; };
+const clientOptions = (sel, allowNone = true) =>
+  (allowNone ? `<option value="" ${sel == null ? "selected" : ""}>⚠ Sin clasificar</option>` : "") +
+  state.clients.filter(c => c.active).map(c => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(c.name)}</option>`).join("");
+const processOptions = sel => state.processes.map(p => `<option ${p === sel ? "selected" : ""}>${esc(p)}</option>`).join("");
+
+// ------------------------------------------------------------- arranque
+async function boot() {
+  const users = await fetch("/api/demo/users").then(r => r.json());
+  $("#user").innerHTML = users.map(u => `<option value="${u.token}" ${u.token === state.token ? "selected" : ""}>${esc(u.name)}${u.role === "admin" ? " (admin)" : ""}</option>`).join("");
+  state.processes = await fetch("/api/processes").then(r => r.json());
+  $("#day").value = state.day;
+  await loadUser();
+}
+async function loadUser() {
+  state.me = await api("/api/me");
+  state.clients = await api("/api/clients");
+  document.querySelectorAll('nav button[data-tab="catalog"], nav button[data-tab="report"]').forEach(b => b.classList.toggle("hidden", state.me.role !== "admin"));
+  if (state.me.role !== "admin" && !$("#tab-day").offsetParent) switchTab("day");
+  await loadDay();
+}
+
+// ------------------------------------------------------------- bandeja
+async function loadDay() {
+  state.data = await api("/api/day?day=" + state.day);
+  const d = new Date(state.day + "T12:00:00");
+  $("#dayLabel").textContent = d.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + " · " + state.me.name;
+  const t = state.data.totals;
+  $("#sTracked").textContent = hhmm(t.tracked); $("#sConfirmed").textContent = hhmm(t.confirmed);
+  $("#sPending").textContent = hhmm(t.pending); $("#sUnk").textContent = hhmm(t.unclassified);
+  const ids = new Set(state.data.blocks.map(b => b.id));
+  state.selected = new Set([...state.selected].filter(i => ids.has(i)));
+  renderIdle(); renderRows();
+}
+
+function renderIdle() {
+  $("#idleBox").innerHTML = state.data.idle.map(i => `
+    <div class="idle">
+      <div class="msg">⏸ <b>Estuviste inactivo durante ${Math.round(i.seconds / 60)} minutos</b> (${clock(i.start_ts)}–${clock(i.end_ts)}). ¿Qué deseas hacer con este tiempo?</div>
+      <button class="btn" onclick="idle(${i.id},'discard')">Descartar tiempo</button>
+      <button class="btn" onclick="idle(${i.id},'keep')">Mantener en la actividad anterior</button>
+      <button class="btn lemon" onclick="idleReassign(${i.id}, ${i.seconds})">Reasignar a llamada o reunión</button>
+    </div>`).join("");
+}
+
+function renderRows() {
+  const show = $("#showDiscarded").checked;
+  const blocks = state.data.blocks.filter(b => show || b.status !== "discarded");
+  $("#empty").classList.toggle("hidden", blocks.length > 0);
+  $("#rows").innerHTML = blocks.map(b => {
+    const pend = b.status === "pending", open = state.open.has(b.id);
+    const dis = pend ? "" : "disabled";
+    const status = b.status === "confirmed" ? `<span class="status-ok">✓ Confirmado</span>`
+      : b.status === "discarded" ? `<span class="sub">Descartado</span>`
+      : `<button class="btn ghost" title="Confirmar" onclick="confirmIds([${b.id}])">✓</button>
+         <button class="btn ghost" title="Dividir bloque" onclick="splitDlg(${b.id})">✂</button>
+         <button class="btn ghost danger" title="Descartar" onclick="discardIds([${b.id}])">🗑</button>`;
+    const adj = b.origin === "manual" ? `<small>registro manual</small>` : b.adjustment_seconds ? `<small>${b.adjustment_seconds > 0 ? "+" : "−"}${hhmm(Math.abs(b.adjustment_seconds))} ajuste</small>` : (b.first_start ? `<small>${clock(b.first_start)}–${clock(b.last_end)}</small>` : "");
+    return `
+    <tr class="blk ${b.status}" data-id="${b.id}" data-client="${esc(b.client_name || "")}" data-tools="${esc(b.tools.join(","))}">
+      <td class="sel"><input type="checkbox" ${state.selected.has(b.id) ? "checked" : ""} ${dis} onchange="toggleSel(${b.id}, this.checked)"></td>
+      <td><select class="${b.client_id == null ? "unk" : ""}" ${dis} onchange="reassign(${b.id}, this.value, null)">${clientOptions(b.client_id)}</select></td>
+      <td><select ${dis} onchange="reassign(${b.id}, undefined, this.value)">${processOptions(b.process)}</select></td>
+      <td><div class="chips">${b.tools.map(chip).join("")}
+        ${b.files.length ? `<button class="exp" onclick="toggleOpen(${b.id})">${open ? "▾" : "▸"} ${b.files.length} ${b.files.length === 1 ? "archivo" : "archivos"}</button>` : ""}</div></td>
+      <td><button class="time" ${dis} onclick="timeDlg(${b.id})">${hhmm(b.total_seconds)}${adj}</button></td>
+      <td><span class="badge ${b.origin}">${b.origin_label}</span></td>
+      <td style="text-align:right;white-space:nowrap">${status}</td>
+    </tr>
+    ${open ? `<tr class="detail"><td colspan="7">
+      <div class="meta">${b.detection ? "Cliente detectado por: <b>" + esc(b.detection) + "</b> · " : ""}${b.event_count} cambios de ventana consolidados${b.notes ? " · Notas: " + esc(b.notes) : ""}</div>
+      <table class="files">${b.files.map(f => `<tr><td>${chip(f.tool)}</td><td><b>${esc(f.label)}</b><div class="path">${esc(f.path || f.url)}</div></td><td style="text-align:right;white-space:nowrap">${hhmm(f.seconds)}</td></tr>`).join("")}</table>
+    </td></tr>` : ""}`;
+  }).join("");
+  updateSelection();
+}
+
+function toggleOpen(id) { state.open.has(id) ? state.open.delete(id) : state.open.add(id); renderRows(); }
+function toggleSel(id, on) { on ? state.selected.add(id) : state.selected.delete(id); updateSelection(); }
+function updateSelection() {
+  const n = state.selected.size;
+  $("#selInfo").textContent = n ? `${n} seleccionado${n > 1 ? "s" : ""}` : "";
+  $("#bConfirm").disabled = $("#bDiscard").disabled = !n; $("#bMerge").disabled = n < 2;
+  const pend = state.data.blocks.filter(b => b.status === "pending");
+  $("#selAll").checked = pend.length > 0 && pend.every(b => state.selected.has(b.id));
+}
+
+async function reassign(id, clientVal, process) {
+  const body = { reassign: clientVal !== undefined };
+  if (clientVal !== undefined) body.client_id = clientVal === "" ? null : Number(clientVal);
+  if (process) body.process = process;
+  const r = await api(`/api/blocks/${id}`, { method: "PATCH", body });
+  if (r.id !== id) toast("Se unió con el bloque existente del mismo cliente y proceso");
+  await loadDay();
+}
+async function confirmIds(ids) {
+  const r = await api("/api/blocks/confirm", { method: "POST", body: { ids } });
+  toast(r.skipped_unclassified.length ? `Asigna un cliente a ${r.skipped_unclassified.length} bloque(s) sin clasificar antes de confirmarlos` : `${r.confirmed.length} bloque(s) confirmados`);
+  state.selected.clear(); await loadDay();
+}
+async function discardIds(ids) { await api("/api/blocks/discard", { method: "POST", body: { ids } }); toast("Descartado"); state.selected.clear(); await loadDay(); }
+async function idle(id, action, extra = {}) { await api(`/api/idle/${id}/resolve`, { method: "POST", body: { action, ...extra } }); toast("Tiempo inactivo resuelto"); await loadDay(); }
+
+// ------------------------------------------------------------- diálogos
+function dialog(html, onSubmit) {
+  const f = $("#dlgForm"); f.innerHTML = html;
+  f.onsubmit = async ev => { if (ev.submitter?.value === "cancel") return; ev.preventDefault();
+    try { await onSubmit(new FormData(f)); $("#dlg").close(); } catch (e) { /* toast ya mostrado */ } };
+  $("#dlg").showModal();
+}
+const hmInputs = (secs = 0) => `<div class="hm"><input type="number" name="h" min="0" max="23" value="${Math.floor(secs / 3600)}"> h
+  <input type="number" name="m" min="0" max="59" value="${Math.round(secs % 3600 / 60)}"> min</div>`;
+const hmVal = fd => (Number(fd.get("h") || 0) * 60 + Number(fd.get("m") || 0)) * 60;
+const btns = ok => `<div class="actions"><button class="btn" value="cancel" formnovalidate>Cancelar</button><button class="btn primary" value="ok">${ok}</button></div>`;
+
+function timeDlg(id) {
+  const b = state.data.blocks.find(x => x.id === id);
+  dialog(`<h3>Editar tiempo</h3>
+    <div class="sub">${esc(b.client_name || "Sin clasificar")} · ${esc(b.process)}<br>Medido en computadora: <b>${hhmm(b.auto_seconds)}</b></div>
+    <label>Tiempo total del bloque ${hmInputs(b.total_seconds)}</label>
+    <label>Motivo del ajuste <input type="text" name="notes" placeholder="Ej. llamada de 20 min para validar incidencias"></label>
+    <label class="check"><input type="checkbox" name="phone"> Incluye tiempo telefónico</label>
+    ${btns("Guardar")}`, async fd => {
+    await api(`/api/blocks/${id}`, { method: "PATCH", body: { total_seconds: hmVal(fd), notes: fd.get("notes"), phone: !!fd.get("phone") } });
+    toast("Tiempo ajustado"); await loadDay();
+  });
+}
+function splitDlg(id) {
+  const b = state.data.blocks.find(x => x.id === id);
+  dialog(`<h3>Dividir bloque</h3>
+    <div class="sub">Total actual: <b>${hhmm(b.total_seconds)}</b>. La fracción se mueve a un registro nuevo.</div>
+    <label>Tiempo para el nuevo registro ${hmInputs(Math.floor(b.total_seconds / 2 / 60) * 60)}</label>
+    <label>Cliente <select name="client">${clientOptions(b.client_id, false)}</select></label>
+    <label>Proceso <select name="process">${processOptions(b.process)}</select></label>
+    <label>Notas <input type="text" name="notes"></label>
+    ${btns("Dividir")}`, async fd => {
+    await api(`/api/blocks/${id}/split`, { method: "POST", body: { seconds: hmVal(fd), client_id: Number(fd.get("client")), process: fd.get("process"), notes: fd.get("notes") } });
+    toast("Bloque dividido"); await loadDay();
+  });
+}
+function manualDlg() {
+  dialog(`<h3>Agregar actividad manual</h3>
+    <label>Cliente <select name="client" required>${clientOptions(null, false)}</select></label>
+    <label>Proceso / actividad <select name="process">${processOptions("Llamadas y Reuniones")}</select></label>
+    <label>Fecha <input type="date" name="day" value="${state.day}" required></label>
+    <label>Duración exacta ${hmInputs(1800)}</label>
+    <label>Notas / comentarios <textarea name="notes" placeholder="Ej. visita a oficinas del SAT para aclaración"></textarea></label>
+    <label class="check"><input type="checkbox" name="phone" checked> Fue una llamada telefónica</label>
+    ${btns("Agregar")}`, async fd => {
+    await api("/api/blocks/manual", { method: "POST", body: { day: fd.get("day"), client_id: Number(fd.get("client")), process: fd.get("process"), seconds: hmVal(fd), notes: fd.get("notes"), phone: !!fd.get("phone") } });
+    toast("Actividad manual agregada"); await loadDay();
+  });
+}
+function idleReassign(id, secs) {
+  dialog(`<h3>Reasignar a llamada o reunión</h3>
+    <div class="sub">Se registrarán <b>${hhmm(secs)}</b> como atención telefónica o junta presencial.</div>
+    <label>Cliente <select name="client">${clientOptions(null, false)}</select></label>
+    <label>Proceso <select name="process">${processOptions("Llamadas y Reuniones")}</select></label>
+    <label>Notas <input type="text" name="notes" placeholder="Ej. junta con el cliente para revisar nómina"></label>
+    ${btns("Registrar")}`, async fd => idle(id, "reassign", { client_id: Number(fd.get("client")), process: fd.get("process"), notes: fd.get("notes") }));
+}
+
+// ------------------------------------------------------------- catálogo
+async function loadCatalog() {
+  state.clients = await api("/api/clients");
+  const s = await api("/api/settings");
+  $("#idleMin").value = s.idle_threshold_minutes; $("#ctxMin").value = s.context_window_minutes;
+  $("#clients").innerHTML = state.clients.map(clientCard).join("");
+}
+const clientCard = c => `
+  <form class="client" onsubmit="saveClient(event, ${c.id ?? "null"})">
+    <label>Nombre <input type="text" name="name" value="${esc(c.name)}" required></label>
+    <label>Razón social <input type="text" name="razon_social" value="${esc(c.razon_social)}"></label>
+    <label>RFC <input type="text" name="rfc" value="${esc(c.rfc)}"></label>
+    <label>Núm. de empresa en Aspel (separados por coma) <input type="text" name="aspel" value="${esc((c.aspel_empresas || []).join(", "))}"></label>
+    <label class="full">Rutas raíz de carpeta, una por renglón (Nivel 1)<textarea name="paths">${esc((c.paths || []).join("\n"))}</textarea></label>
+    <label class="full">Alias / palabras clave separados por coma (Nivel 3) <input type="text" name="keywords" value="${esc((c.keywords || []).join(", "))}"></label>
+    <div class="full row"><label class="check"><input type="checkbox" name="active" ${c.active !== 0 ? "checked" : ""}> Activo</label><div class="spacer"></div><button class="btn primary">Guardar</button></div>
+  </form>`;
+async function saveClient(ev, id) {
+  ev.preventDefault(); const fd = new FormData(ev.target), list = (s, sep) => String(s || "").split(sep).map(x => x.trim()).filter(Boolean);
+  const body = { name: fd.get("name"), razon_social: fd.get("razon_social"), rfc: fd.get("rfc"), aspel_empresas: list(fd.get("aspel"), ","),
+                 paths: list(fd.get("paths"), "\n"), keywords: list(fd.get("keywords"), ","), active: !!fd.get("active") };
+  const r = await api(id ? `/api/clients/${id}` : "/api/clients", { method: id ? "PUT" : "POST", body });
+  toast(`Guardado · ${r.reclassified_events} eventos pendientes reclasificados`); await loadCatalog();
+}
+
+// ------------------------------------------------------------- reporte
+async function loadReport() {
+  const rows = await api(`/api/reports/summary?date_from=${$("#rFrom").value}&date_to=${$("#rTo").value}`);
+  const money = n => n.toLocaleString("es-MX", { style: "currency", currency: "MXN" });
+  $("#rRows").innerHTML = rows.length ? rows.map(r => `<tr><td>${esc(r.client || "—")}</td><td>${esc(r.process)}</td><td>${hhmm(r.seconds)}</td><td>${money(r.cost)}</td></tr>`).join("")
+    : `<tr><td colspan="4" class="empty">Sin tiempo confirmado en el rango.</td></tr>`;
+}
+
+// ------------------------------------------------------------- eventos de UI
+function switchTab(t) {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  ["day", "catalog", "report"].forEach(x => $("#tab-" + x).classList.toggle("hidden", x !== t));
+  if (t === "catalog") loadCatalog();
+  if (t === "report") { if (!$("#rFrom").value) { $("#rFrom").value = state.day.slice(0, 8) + "01"; $("#rTo").value = state.day; } loadReport(); }
+  if (t === "day") loadDay();
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+$("#user").onchange = e => { state.token = e.target.value; localStorage.setItem("tt_token", state.token); state.selected.clear(); loadUser(); };
+$("#day").onchange = e => { state.day = e.target.value; state.selected.clear(); loadDay(); };
+const shift = n => { const d = new Date(state.day + "T12:00:00"); d.setDate(d.getDate() + n); state.day = d.toLocaleDateString("en-CA"); $("#day").value = state.day; state.selected.clear(); loadDay(); };
+$("#prev").onclick = () => shift(-1); $("#next").onclick = () => shift(1); $("#refresh").onclick = loadDay;
+$("#showDiscarded").onchange = renderRows;
+$("#selAll").onchange = e => { state.data.blocks.filter(b => b.status === "pending").forEach(b => e.target.checked ? state.selected.add(b.id) : state.selected.delete(b.id)); renderRows(); };
+$("#bConfirm").onclick = () => confirmIds([...state.selected]);
+$("#bDiscard").onclick = () => discardIds([...state.selected]);
+$("#bMerge").onclick = async () => { await api("/api/blocks/merge", { method: "POST", body: { ids: [...state.selected] } }); toast("Bloques fusionados"); state.selected.clear(); loadDay(); };
+$("#confirmAll").onclick = async () => {
+  const r = await api(`/api/day/${state.day}/confirm`, { method: "POST" });
+  toast(`${r.confirmed.length} bloque(s) confirmados` + (r.skipped_unclassified.length ? ` · ${r.skipped_unclassified.length} sin clasificar pendientes` : ""));
+  loadDay();
+};
+$("#addManual").onclick = manualDlg;
+$("#newClient").onclick = () => { $("#clients").insertAdjacentHTML("afterbegin", clientCard({ name: "", razon_social: "", rfc: "", aspel_empresas: [], paths: [], keywords: [], active: 1 })); };
+$("#saveSettings").onclick = async () => { await api("/api/settings", { method: "PUT", body: { idle_threshold_minutes: Number($("#idleMin").value), context_window_minutes: Number($("#ctxMin").value) } }); toast("Parámetros guardados"); };
+$("#rGo").onclick = loadReport;
+setInterval(() => { if (!$("#tab-day").classList.contains("hidden") && !$("#dlg").open) loadDay(); }, 30000);
+boot();
+</script>
+</body>
+</html>

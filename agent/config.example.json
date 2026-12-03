@@ -1,0 +1,10 @@
+{
+  "server_url": "http://localhost:8000",
+  "token": "demo-ana",
+  "sample_seconds": 2,
+  "idle_threshold_minutes": 5,
+  "sync_seconds": 15,
+  "bridge_port": 47600,
+  "private_processes": ["1Password.exe", "KeePass.exe", "Bitwarden.exe"],
+  "disable_popup": false
+}
