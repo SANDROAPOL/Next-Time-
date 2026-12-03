@@ -1,9 +1,10 @@
-"""Puente local para reaprovechar la extensión de Chrome que ya existe.
+"""Puente local opcional para extensión de navegador (deshabilitado por defecto en RDP).
 
-La extensión deja de ser el tracker y se vuelve un "sensor de URL": cada vez que
-cambia la pestaña activa hace un POST a http://127.0.0.1:47600/tab con
-{"url": ..., "title": ...}. El agente lo asocia a la ventana del navegador en foco.
-Sólo escucha en localhost.
+En servidores Windows RDP multiusuario la lectura de URLs se hace primero mediante
+Windows UI Automation sobre el HWND activo (100% aislado por sesión). Si se habilita
+explícitamente `enable_browser_bridge`, el puerto se desplaza por ID de sesión RDP
+(`base_port + session_id` vía `ProcessIdToSessionId`) para evitar colisiones o fugas
+entre sesiones de distintos usuarios en `127.0.0.1`.
 """
 from __future__ import annotations
 
@@ -12,12 +13,22 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from .paths import windows_session_id
+
+
+def session_bridge_port(base_port: int = 47600, session_id: int | None = None) -> int:
+    """Calcula un puerto único por sesión RDP a partir de `base_port`."""
+    sid = windows_session_id() if session_id is None else max(0, int(session_id))
+    port = int(base_port) + (sid % 1000)
+    return min(max(port, 1024), 65535)
+
 
 class BrowserBridge:
     def __init__(self, port: int = 47600):
-        self.port = port
+        self.port = int(port)
         self.last: dict = {}
         self._lock = threading.Lock()
+        self._server: ThreadingHTTPServer | None = None
 
     def url_for_title(self, window_title: str) -> str:
         """Devuelve la URL si la pestaña reportada coincide con el título de la ventana."""
@@ -30,7 +41,9 @@ class BrowserBridge:
             return info.get("url", "")
         return ""
 
-    def start(self) -> None:
+    def start(self) -> bool:
+        if self._server is not None:
+            return True
         bridge = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -56,8 +69,11 @@ class BrowserBridge:
                     n = int(self.headers.get("Content-Length", 0))
                     data = json.loads(self.rfile.read(min(n, 65536)) or b"{}")
                     with bridge._lock:
-                        bridge.last = {"url": str(data.get("url", ""))[:2048],
-                                       "title": str(data.get("title", ""))[:512], "ts": time.time()}
+                        bridge.last = {
+                            "url": str(data.get("url", ""))[:2048],
+                            "title": str(data.get("title", ""))[:512],
+                            "ts": time.time(),
+                        }
                     self.send_response(204)
                 except Exception:
                     self.send_response(400)
@@ -67,20 +83,17 @@ class BrowserBridge:
         try:
             srv = ThreadingHTTPServer(("127.0.0.1", self.port), Handler)
         except OSError:
-            return  # puerto ocupado: se sigue sin puente
+            return False  # puerto ocupado: se sigue sin puente
+        self._server = srv
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+        return True
 
-
-# Fragmento para la extensión existente (background.js / service worker):
-EXTENSION_SNIPPET = """
-async function report(tabId) {
-  const tab = await chrome.tabs.get(tabId);
-  fetch("http://127.0.0.1:47600/tab", {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({url: tab.url, title: tab.title})}).catch(() => {});
-}
-chrome.tabs.onActivated.addListener(({tabId}) => report(tabId));
-chrome.tabs.onUpdated.addListener((tabId, info, tab) => { if (tab.active && (info.url || info.title)) report(tabId); });
-chrome.windows.onFocusChanged.addListener(async (w) => {
-  if (w < 0) return; const [t] = await chrome.tabs.query({active: true, windowId: w}); if (t) report(t.id);
-});
-"""
+    def stop(self) -> None:
+        srv = self._server
+        self._server = None
+        if srv is not None:
+            try:
+                srv.shutdown()
+                srv.server_close()
+            except Exception:
+                pass

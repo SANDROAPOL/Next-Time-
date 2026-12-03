@@ -1,105 +1,112 @@
-# Time Tracker: Agente Local y Consolidación Inteligente de Actividades
+# Time Tracker — Agente Compilado Windows RDP + Supabase + Conciliación Diaria
 
-Implementación de la **Etapa 1** de la especificación funcional del módulo Time Tracker:
-agente de escritorio (Windows/macOS), motor de clasificación de 4 niveles, consolidación
-("englobe"), control de inactividad, registro manual y bandeja de conciliación diaria.
+Módulo **Time Tracker** autónomo para despachos contables en entornos **Windows Server / Escritorio Remoto (RDP)** multiusuario:
 
+- **100% Escritorio Compilado (`.exe` vía PyInstaller)**: corre silenciosamente en segundo plano en cada sesión RDP de usuario, con ícono en bandeja del sistema (*System Tray*), popup nativo de inactividad y ventana nativa de **Corte de Día** (`tkinter`/`ttk`, sin depender de un navegador web).
+- **Sincronización Directa a Supabase (PostgreSQL) + Resiliencia Offline**: escribe directo a Supabase (`SUPABASE_DB_URL` vía `psycopg` v3 compatible con *Transaction Pooler* / PgBouncer) y conserva una cola local SQLite cifrada con Fernet (`EncryptedQueue`) por usuario cuando no hay internet, sincronizando automáticamente al recuperar conexión.
+- **Privacidad Estricta**: cero capturas de pantalla, cero keylogger y **cero monitoreo en tiempo real** (los supervisores solo consultan jornadas una vez finalizado/cerrado el día).
+
+---
+
+## Estructura del Proyecto
+
+```text
+core/                  Motor central portable (PostgreSQL/Supabase y SQLite)
+  db.py                Capa dual psycopg v3 / sqlite3, reglas aprendidas y cierres de día
+  classifier.py        Cascada de clasificación (Niveles 1, 2, 2.5 Etapa 2 y 3)
+  consolidation.py     Englobe diario, Nivel 4 (contexto temporal) y detección de tiempos muertos
+  service.py           Casos de uso, aprendizaje Etapa 2, Corte de Día y control de 3 roles
+agent/                 Aplicación de escritorio Windows RDP por sesión de usuario
+  agent.py             Demonio de muestreo, manejo de desconexiones RDP y disparo de Corte de Día
+  ui_app.py            Interfaz nativa (Mi Track/Corte de Día, Auditoría al Cierre y Catálogo)
+  idle_popup.py        Ventana emergente de retorno tras inactividad (3 opciones)
+  tray.py              Ícono de bandeja del sistema (System Tray)
+  sync_client.py       Cliente de sincronización directa a Supabase o API HTTP con cola offline
+  paths.py             Aislamiento de datos por sesión/usuario (%LOCALAPPDATA%\TimeTracker\<usuario>)
+  single_instance.py   Candado de instancia única por sesión RDP
+  collectors/          Sensores Win32, UI Automation, COM de Office y estado de sesión WTS/RDP
+supabase/
+  schema.sql           Esquema PostgreSQL idempotente listo para Supabase SQL Editor
+server/                API REST opcional (FastAPI) + re-exportación compatible con versiones previas
+tests/                 Suite completa de pruebas automatizadas (pytest)
+TimeTracker.spec       Especificación de compilación PyInstaller (--noconsole)
+build_exe.bat          Script de empaquetado a ejecutable Windows (.exe)
 ```
-agent/     Agente local: lectura de foco cada 2 s, inactividad, cola SQLite cifrada, sincronización
-server/    API FastAPI: clasificador, englobe, conciliación, catálogo, reporte
-web/       Bandeja de conciliación ("Resumen de Actividades del Día"), catálogo y reporte
-demo/      Simulador de una jornada real (Caso A, Caso B, niveles 1-4, inactividad)
-tests/     19 pruebas (clasificador, casos A/B, nivel 4, bandeja, inactividad, agente end-to-end)
-```
 
-## Demo en 1 minuto
+---
 
+## Configuración con Supabase
+
+1. Abre el **SQL Editor** de tu proyecto en Supabase y ejecuta `supabase/schema.sql`.
+2. Copia `.env.example` a `.env` y configura la cadena de conexión PostgreSQL:
+   ```env
+   SUPABASE_DB_URL=postgresql://postgres.[project-ref]:[password]@aws-0-us-east-1.pooler.supabase.com:6543/postgres
+   ```
+3. Copia `agent/config.example.json` a `agent/config.json` (o despliega en `%LOCALAPPDATA%\TimeTracker\<usuario>\config.json`) indicando el `token` del usuario y `SUPABASE_DB_URL` (o `database_url`).
+
+> **Modo local / pruebas sin red:** Si `SUPABASE_DB_URL` no está definido, `core.db.connect()` utiliza automáticamente SQLite local (`TT_DB` o archivo local), manteniendo exactamente el mismo motor y esquema lógico.
+
+---
+
+## Compilación y Ejecución en Windows Server (RDP)
+
+### Desarrollo
 ```bash
 pip install -r requirements.txt
-./run_demo.sh            # Windows: run_demo.bat
-```
 
-Abre http://localhost:8000. El usuario **Ana López** tiene el día de hoy por revisar.
-**Administrador** ve el catálogo de clientes y el reporte confirmado.
-
-Guion sugerido para la presentación:
-1. **Caso A**: BS Ecológico · Nóminas = 1 h 11 min, aunque Planeta Verde la interrumpió 20 min para facturar.
-2. **Caso B**: BS Ecológico aparece dos veces: Nóminas e Impuestos.
-3. Expande ▸ en un bloque: archivos, rutas y nivel de detección (ruta, Aspel/SAT, alias, herencia).
-4. Bloques en ámbar **Sin clasificar**: reasigna el Excel "Conciliación bancaria" a Renacido y se une solo a su bloque.
-5. Barra amarilla de inactividad: *Mantener* (lectura de papeles) y *Descartar* (comida).
-6. Clic en el tiempo de un bloque: súbelo de 1:11 a 1:31 con "llamada de 20 min" y queda como **Ajustado** con 📞.
-7. **+ Agregar Actividad Manual**, **Dividir**, **Fusionar**, **Descartar** el YouTube y **Confirmar Todo el Día**.
-8. Como Administrador: **Reporte confirmado** (tiempo y costo por cliente y proceso) y **Catálogo**
-   (cambiar rutas o alias reclasifica lo pendiente al instante).
-
-## Agente local (instalación real)
-
-```bash
-# Windows
-pip install -r agent/requirements-windows.txt
-# macOS
-pip install -r agent/requirements-macos.txt
-
-cp agent/config.example.json agent/config.json   # server_url + token del usuario
+# Iniciar agente en segundo plano + bandeja del sistema
 python -m agent.agent --config agent/config.json
+
+# Abrir directamente la ventana nativa de Mi Track / Corte de Día
+python -m agent.agent --day-cut
 ```
 
-| Metadato | Windows | macOS |
-|---|---|---|
-| Proceso | `GetForegroundWindow` + `psutil` | System Events (AppleScript) |
-| Título | `GetWindowTextW` | `name of front window` |
-| Ruta del archivo | COM de Excel/Word, `Shell.Application` (Explorador), handles abiertos, línea de comandos | atributo `AXDocument` |
-| URL | puente con la extensión de Chrome existente → UI Automation | AppleScript (Chrome, Edge, Safari, Brave) |
-| Inactividad | `GetLastInputInfo` | `HIDIdleTime` (ioreg) |
+### Compilar ejecutable `.exe` (sin consola ni navegador)
+En Windows:
+```bat
+build_exe.bat
+```
+Genera `dist\TimeTracker\TimeTracker.exe` listo para instalarse en `C:\Program Files\TimeTracker\` y registrarse en el inicio de sesión de cada usuario RDP (`HKLM\Software\Microsoft\Windows\CurrentVersion\Run`).
 
-- **Sin capturas ni keylogger**: sólo se leen metadatos de ventana. Los procesos listados en
-  `private_processes` se registran sin título, ruta ni URL.
-- **Offline**: los eventos van a `~/.timetracker/queue.db`, cifrados con Fernet (AES-128-CBC + HMAC).
-  La llave se protege con DPAPI en Windows. Sólo se borran cuando el servidor confirma la recepción.
-  La sincronización es idempotente.
-- **Inactividad**: a los N minutos (3-10, configurable por el administrador) el reloj se detiene en
-  el último momento con actividad. Al volver aparece una ventana discreta con las 3 opciones.
-  Si se ignora, queda pendiente en la bandeja web.
-- **Reaprovechar la extensión de Chrome**: deja de ser el tracker y sólo reporta la pestaña activa a
-  `http://127.0.0.1:47600/tab`. El fragmento está en `agent/browser_bridge.py` (`EXTENSION_SNIPPET`).
-- Para distribuirlo: `pyinstaller --noconsole -n TimeTrackerAgent agent/agent.py`, registrado como tarea
-  de inicio de sesión (Windows) o LaunchAgent (macOS). macOS pedirá permisos de Accesibilidad y Automatización.
+### Comportamiento ante Sesiones RDP (`WTS`) e Inactividad
+- **Aislamiento por usuario**: cada sesión remota guarda su cola cifrada y candado en `%LOCALAPPDATA%\TimeTracker\<usuario>\`.
+- **Microcorte RDP (`< 2 min`)**: reanuda silenciosamente al reconectar sin interrumpir al contador.
+- **Pausa recuperable (`5 min` a `4 horas`, mismo día)**: pausa el reloj en el último instante activo y ofrece 3 acciones (*Descartar*, *Mantener en actividad anterior* o *Reasignar a llamada/reunión*).
+- **Fin de jornada / cambio de día (`> 4 horas` o cruce de medianoche)**: descarta automáticamente la noche sin crear bloques ficticios y al iniciar la nueva jornada abre el recordatorio de **Corte de Día** si existen días previos sin cerrar.
 
-## Reglas implementadas
+---
 
-**Cliente**, en orden estricto:
-1. **Ruta de carpeta**: prefijo de la ruta raíz del cliente. Gana la ruta más específica; no distingue mayúsculas ni el tipo de diagonal.
-2. **Encabezado de sistema/portal**: en Aspel COI/NOI/SAE o portales SAT/IMSS/IDSE/SUA/INFONAVIT se busca
-   `Empresa 04 - RAZÓN SOCIAL` o el RFC del título. Primero razón social, luego RFC, luego número.
-3. **Alias**: palabras completas en título, nombre de archivo o URL ("BS" no coincide con "Obsoletos").
-   Incluye nombre, razón social sin régimen y RFC. Si hay empate entre dos clientes se deja sin clasificar.
-4. **Herencia temporal**: una racha de WhatsApp, Outlook, Gmail o Teams de 5 min o menos, junto a trabajo de un cliente
-   (antes o después, ≤ 5 min), hereda el cliente más cercano. Se reevalúa si los eventos llegan en otro lote.
+## Motor de Clasificación (Cascada + Etapa 2)
 
-**Proceso**: NOI → Nóminas, COI → Impuestos, SAE → Facturación. Después se usan palabras clave en título, ruta
-y URL (nómina, finiquito, cuotas, CFDI, carta porte, DIOT, declaración, papel de trabajo…) y luego el dominio
-del portal. Un archivo sin pistas, o la mensajería, hereda el proceso del flujo que se estaba trabajando con
-ese cliente (sección 4.1: el WhatsApp con el que se envían los recibos cuenta como Nóminas).
+1. **Nivel 1 — Ruta de carpeta**: coincidencia exacta con las carpetas raíz configuradas para el cliente.
+2. **Nivel 2 — Encabezado de sistema / portal**: número de empresa, razón social o RFC en Aspel (`COI`, `NOI`, `SAE`) o portales fiscales (`SAT`, `IMSS/IDSE`, `INFONAVIT`).
+3. **Nivel 2.5 (Etapa 2) — Reglas aprendidas del historial (`learned_rules`)**: cuando un contador o administrador reasigna un archivo, URL o documento específico a un cliente, el motor memoriza su firma SHA-256 y clasifica automáticamente futuras apariciones (excluyendo estrictamente ventanas genéricas como `"WhatsApp"`, `"Outlook"` o `"Bandeja de entrada"` para evitar falsos positivos).
+4. **Nivel 3 — Alias y palabras clave**: siglas, razón social o RFC con fronteras de palabra en título, archivo o URL.
+5. **Nivel 4 — Herencia temporal**: rachas breves (`≤ 5 min`) en mensajería o correo heredan el cliente y proceso trabajados inmediatamente antes o después.
 
-**Englobe**: llave `[Usuario]+[Fecha]+[Cliente]+[Proceso]`. Los bloques que el usuario ya editó no se
-reconstruyen. Si están pendientes, siguen recibiendo eventos nuevos de su llave. Lo no clasificado se
-sub-agrupa por herramienta para que sea fácil reasignarlo o descartarlo. No se puede confirmar un bloque
-sin cliente, para no contaminar la rentabilidad.
+---
 
-## Siguiente paso: Etapa 2
+## Corte de Día y Tiempos Muertos
 
-Cada reasignación se guarda en `audit_log` junto con muestras de archivo, título y URL del bloque. Es la base para
-aprender reglas como "este archivo o chat pertenece a este cliente" y crear alias o rutas automáticamente.
+Antes de cerrar formalmente una jornada (**Corte de Día**):
+1. El motor ejecuta `detect_dead_times` para detectar cualquier hueco entre actividades (`10 min` a `240 min` por defecto) que no haya sido justificado.
+2. El usuario debe **resolver todos los tiempos muertos pendientes** (*Descartar*, *Mantener en actividad anterior* o *Reasignar a llamada/reunión*) y **clasificar o descartar todos los bloques sin cliente**.
+3. Al pulsar **Cerrar Corte de Día**, todos los bloques válidos quedan confirmados, se registra el cierre en `day_closures` y el día queda bloqueado contra ediciones accidentales del colaborador.
 
-## Integración con el sistema principal
+---
 
-Las tablas `users` y `clients` (en `server/db.py`) simulan el sistema existente. Para integrarlo hay que
-sustituir `load_clients()` y la autenticación de `current_user()` en `server/main.py`. Las demás piezas
-sólo necesitan id, nombre, rutas, alias, RFC y número de empresa Aspel por cliente.
+## Modelo de 3 Roles y Privacidad No en Tiempo Real
 
-## Pruebas
+| Rol | Token demo | Permisos |
+| :--- | :--- | :--- |
+| **`contador`** | `demo-ana` | Consulta, concilia, resuelve tiempos muertos y cierra únicamente **su propio** rastreo diario. No puede ver a otros usuarios (`403`) ni editar un día propio ya cerrado. |
+| **`coordinador`** | `demo-carlos` | Gestiona su propio rastreo y audita en **modo solo lectura** el rastreo del equipo **únicamente al cierre/final del día** (días pasados o días ya cerrados). Bloqueado en tiempo real (`403`) y sin permisos de edición sobre terceros (`403`). |
+| **`admin`** | `demo-admin` | Administra catálogo de clientes, umbrales globales y reportes de rentabilidad; puede auditar **y corregir/editar** bloques de cualquier colaborador **únicamente al cierre/final del día** (también sujeto a la prohibición de monitoreo en tiempo real durante la jornada activa no cerrada). |
+
+---
+
+## Pruebas Automatizadas
 
 ```bash
-python -m pytest -q
+python3 -m pytest -v
 ```
