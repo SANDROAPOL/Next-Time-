@@ -47,8 +47,15 @@ const ICONS: Record<string, LucideIcon> = {
   Webex: Video,
   Explorador: Folder,
   Teléfono: Phone,
+  'Portal SAT': Landmark,
+  'IMSS IDSE': Landmark,
   Reunión: Users,
   Manual: PenLine,
+}
+
+/** Ícono de una herramienta conocida (o null si no hay uno propio). */
+export function toolIconFor(tool: string): LucideIcon | null {
+  return ICONS[tool] ?? null
 }
 
 /** Icono pequeño de la herramienta usada en un bloque (Especificación 6.1, Trazabilidad). */
