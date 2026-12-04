@@ -2080,3 +2080,98 @@ body {
 .ledger-total strong.is-negative {
   color: var(--red);
 }
+
+/* ---------------------------------------------------------------- panel compacto: pastel del día */
+.panel-pie {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 16px 16px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: var(--r-card, 16px);
+  background: var(--sheet);
+  animation: nt-rise 460ms var(--ease-out, ease-out) backwards;
+}
+
+.panel-pie-chart {
+  position: relative;
+  width: 168px;
+  height: 168px;
+}
+
+.panel-pie-empty {
+  position: absolute;
+  inset: 0;
+  border: 18px solid var(--rule);
+  border-radius: 50%;
+}
+
+.panel-pie-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.panel-pie-center small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.panel-pie-center strong {
+  font-size: 26px;
+  font-weight: 700;
+  font-stretch: 112%;
+  line-height: 1.05;
+}
+
+.panel-pie-legend {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.panel-pie-legend li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto 36px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  animation: nt-rise 400ms var(--ease-out, ease-out) backwards;
+}
+
+.panel-pie-legend li:nth-child(2) { animation-delay: 50ms; }
+.panel-pie-legend li:nth-child(3) { animation-delay: 100ms; }
+.panel-pie-legend li:nth-child(n + 4) { animation-delay: 150ms; }
+
+.panel-pie-legend span {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-pie-legend em {
+  color: var(--muted);
+  font-style: normal;
+  text-align: right;
+}
+
+.panel-pie-note,
+.panel-pie-foot {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.panel-pie-foot {
+  width: 100%;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+}
