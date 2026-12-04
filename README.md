@@ -126,6 +126,20 @@ build_exe.bat
 ```
 Genera `dist\TimeTracker\TimeTracker.exe` listo para instalarse en `C:\Program Files\TimeTracker\` y registrarse en el inicio de sesión de cada usuario RDP (`HKLM\Software\Microsoft\Windows\CurrentVersion\Run`).
 
+### Servicio central en el servidor RDP (recomendado)
+Instala la app con el **.msi** (para todo el equipo) y, una sola vez, como administrador:
+```bat
+nt-server.exe install --db "postgresql://postgres.[ref]:[password]@aws-0-us-east-1.pooler.supabase.com:6543/postgres"
+```
+- Crea el servicio de Windows **NextTime** (arranque automático, se reinicia solo si falla). Un usuario sin permisos de administrador no lo puede detener.
+- Es la **única conexión a Supabase** para todas las sesiones (no se agotan las conexiones con muchos usuarios). Las credenciales quedan en `%ProgramData%\NextTime\servicio.json`, que solo leen SYSTEM y Administradores.
+- La app de cada sesión lee `%ProgramData%\NextTime\cliente.json` (solo la dirección `http://127.0.0.1:47600`), usa el servicio y **borra la contraseña de la base de su perfil**.
+- Cada 10 s revisa las sesiones activas: si en alguna no corre Next Time, lo vuelve a abrir ahí (se deja 1 min al iniciar sesión).
+- Si la app no está en `Program Files\Next Time`, indica la ruta con `--app "...\Next Time.exe"`. Para quitarlo: `nt-server.exe uninstall`. Registro: `%ProgramData%\NextTime\servicio.log`.
+
+### Modo ligero en escritorio remoto
+En sesiones RDP/RemoteApp la interfaz quita desenfoques, animaciones y transiciones (por RDP se mandan como imagen y la hacen lenta). Es automático; se puede forzar con `localStorage["nt-rdp-lite"] = "on" | "off"`.
+
 ### Comportamiento ante Sesiones RDP (`WTS`) e Inactividad
 - **Aislamiento por usuario**: cada sesión remota guarda su cola cifrada, latido y catálogo en `%LOCALAPPDATA%` (disco local; no viaja con perfiles móviles). Se copia lo que hubiera en `%APPDATA%` de versiones anteriores.
 - **Prioridad baja**: el proceso corre en *BELOW_NORMAL* con EcoQoS para no competir con Aspel ni con otros usuarios del servidor.

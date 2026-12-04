@@ -451,3 +451,12 @@ mod tests {
     }
 
 }
+
+/// ¿La app corre en una sesión de escritorio remoto (RDP o RemoteApp)?
+pub fn is_remote_session() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_REMOTESESSION};
+    let by_metric = unsafe { GetSystemMetrics(SM_REMOTESESSION) } != 0;
+    // respaldo: SESSIONNAME es "RDP-Tcp#N" en sesiones remotas y "Console" en la física
+    let by_env = std::env::var("SESSIONNAME").is_ok_and(|s| s.to_ascii_uppercase().starts_with("RDP"));
+    by_metric || by_env
+}

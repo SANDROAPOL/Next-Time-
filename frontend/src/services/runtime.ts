@@ -8,10 +8,33 @@ export const isDesktop: boolean =
  */
 export let API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL || '/api'
 
+/**
+ * Modo ligero para escritorio remoto: sin desenfoques, animaciones ni transiciones, que por RDP
+ * se transmiten como video y hacen lenta la interfaz. Automático en sesiones remotas; se puede
+ * forzar con localStorage "nt-rdp-lite" = "on" | "off".
+ */
+export let isLiteMode = false
+
+function applyLiteMode(remote: boolean) {
+  let forced: string | null = null
+  try {
+    forced = localStorage.getItem('nt-rdp-lite')
+  } catch {
+    forced = null
+  }
+  isLiteMode = forced === 'on' || (forced !== 'off' && remote)
+  document.documentElement.classList.toggle('rdp-lite', isLiteMode)
+}
+
 /** Debe terminar antes de la primera llamada a la API. */
 export async function initRuntime(): Promise<void> {
-  if (!isDesktop) return
+  if (!isDesktop) {
+    applyLiteMode(false)
+    return
+  }
   const { invoke } = await import('@tauri-apps/api/core')
+  const remote = await invoke<boolean>('is_remote_session').catch(() => false)
+  applyLiteMode(remote)
   API_BASE_URL = await invoke<string>('api_base')
 }
 

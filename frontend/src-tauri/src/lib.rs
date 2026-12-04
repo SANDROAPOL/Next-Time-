@@ -81,6 +81,28 @@ impl Shared {
     }
 }
 
+/// Servicio central instalado en el servidor (`nt-server install`). El archivo es público y solo
+/// trae la dirección local del servicio; las credenciales de la base las guarda el servicio.
+fn central_service_url() -> Option<String> {
+    let dir = std::env::var_os("ProgramData")?;
+    let s = std::fs::read_to_string(PathBuf::from(dir).join("NextTime").join("cliente.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&s).ok()?;
+    v["server_url"].as_str().filter(|u| !u.trim().is_empty()).map(String::from)
+}
+
+/// ¿Corre dentro de una sesión de escritorio remoto?
+#[tauri::command]
+fn is_remote_session() -> bool {
+    #[cfg(windows)]
+    {
+        nt_agent::windows::is_remote_session()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 fn load_cfg(path: &PathBuf) -> Config {
     let mut cfg: Config = std::fs::read_to_string(path).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     if let Ok(url) = std::env::var("SUPABASE_DB_URL") {
@@ -572,7 +594,16 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![api_base, agent_login, agent_status, idle_decision, idle_options, open_main, close_window])
+        .invoke_handler(tauri::generate_handler![
+            api_base,
+            agent_login,
+            agent_status,
+            idle_decision,
+            idle_options,
+            is_remote_session,
+            open_main,
+            close_window
+        ])
         .setup(move |app| {
             // %LOCALAPPDATA%: disco local; con perfiles móviles en RDP no viaja por la red
             let data_dir = app.path().app_local_data_dir()?;
@@ -584,10 +615,19 @@ pub fn run() {
             #[cfg(windows)]
             nt_agent::windows::lower_priority();
             let cfg_path = data_dir.join("config.json");
-            let cfg = load_cfg(&cfg_path);
+            let mut cfg = load_cfg(&cfg_path);
+            // servidor central: el de la configuración o el servicio instalado en este equipo
+            let server = cfg.server_url.clone().or_else(central_service_url);
+            if server.is_some() && cfg.database_url.take().is_some() {
+                // con servicio central, la contraseña de la base ya no se guarda en el perfil
+                if let Ok(s) = serde_json::to_string_pretty(&cfg) {
+                    let _ = std::fs::write(&cfg_path, s);
+                }
+                tracing::info!("se quitó database_url del perfil: la conexión la tiene el servicio");
+            }
 
             // motor y API dentro de la app (o servidor central)
-            let (core, api_base) = match &cfg.server_url {
+            let (core, api_base) = match &server {
                 Some(url) => (None, format!("{}/api", url.trim_end_matches('/'))),
                 None => {
                     let core = match cfg.database_url.clone().filter(|u| !u.trim().is_empty()) {

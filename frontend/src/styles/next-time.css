@@ -633,3 +633,26 @@ button.idle-option:hover:not(:disabled) {
   font-size: 12px;
   font-weight: 600;
 }
+
+/* ---------------------------------------------------------------- modo ligero (escritorio remoto)
+   Por RDP cada desenfoque o animación se manda como imagen: se quitan para que vaya fluido. */
+.rdp-lite {
+  --glass-bg: var(--surface-strong);
+  --glass-bg-strong: var(--surface-strong);
+  --glass-shadow: none;
+}
+
+.rdp-lite *,
+.rdp-lite *::before,
+.rdp-lite *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  filter: none !important;
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+.rdp-lite .login-glow {
+  display: none;
+}
