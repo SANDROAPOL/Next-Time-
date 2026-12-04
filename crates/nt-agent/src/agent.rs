@@ -44,8 +44,9 @@ impl Default for AgentConfig {
 /// Avisos del agente para la interfaz.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Signal {
-    /// El usuario regresó tras un periodo recuperable; hay que preguntarle qué hizo.
-    IdleNeedsDecision { idle_id: i64, minutes: i64 },
+    /// El usuario regresó tras un tiempo inactivo: hay que preguntarle qué hizo, en ese
+    /// momento y aunque no haya conexión (la respuesta viaja en la cola cifrada).
+    IdleNeedsDecision { local_id: String, minutes: i64 },
     /// Hay días anteriores sin Corte de Día.
     DayCutPending(Vec<String>),
 }
@@ -67,8 +68,22 @@ pub enum PauseOutcome {
 pub trait Sink {
     fn send_events(&self, events: &[AgentEvent]) -> Result<()>;
     /// Registra un periodo de inactividad y devuelve su id en la base central.
-    fn send_idle(&self, agent_idle_id: &str, start: &str, end: &str) -> Result<i64>;
+    /// Registra un periodo de inactividad de la cola (con la decisión del usuario si ya la tomó:
+    /// `action`, `client_id`, `process`, `notes`; o solo la decisión si `resolve_only`).
+    fn send_idle(&self, item: &Value) -> Result<()>;
     fn pending_cut_days(&self, today: &str) -> Result<Vec<String>>;
+    /// Clientes y procesos para el aviso de inactividad (se guardan para usarlos sin conexión).
+    fn catalog(&self) -> Result<Value>;
+}
+
+/// Lo que el usuario eligió en el aviso de inactividad (Especificación 5.1).
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize, PartialEq)]
+pub struct IdleDecision {
+    /// `discard` | `keep` | `reassign`
+    pub action: String,
+    pub client_id: Option<i64>,
+    pub process: Option<String>,
+    pub notes: Option<String>,
 }
 
 pub type Clock = Box<dyn Fn() -> DateTime<FixedOffset> + Send>;
@@ -83,8 +98,6 @@ pub struct Agent {
     idle_reason: Option<PauseReason>,
     last_active_date: NaiveDate,
     signals: Vec<Signal>,
-    /// ids de inactividad que esperan decisión del usuario (se avisa al sincronizar)
-    prompt_after_sync: Vec<(String, i64)>,
     check_cut_after_sync: bool,
     /// Archivo del "último latido": se reescribe en cada muestreo.
     heartbeat: Option<std::path::PathBuf>,
@@ -133,7 +146,6 @@ impl Agent {
             idle_reason: None,
             last_active_date: today,
             signals: Vec::new(),
-            prompt_after_sync: Vec::new(),
             check_cut_after_sync: true,
             heartbeat: None,
         }
@@ -335,13 +347,39 @@ impl Agent {
         let id = new_id();
         self.queue.put("idle", &json!({"id": id, "start": iso(&start), "end": iso(&end)}))?;
         let minutes = (((end - start).num_seconds() as f64) / 60.0).round().max(1.0) as i64;
-        self.prompt_after_sync.push((id, minutes));
+        // se pregunta de inmediato, con o sin conexión
+        self.signals.push(Signal::IdleNeedsDecision { local_id: id, minutes });
         Ok(())
     }
 
-    /// ¿Conviene sincronizar ya (hay algo que preguntarle al usuario)?
+    /// Guarda la respuesta del usuario al aviso. Si el periodo aún no se sube, viaja junto con él;
+    /// si ya se subió, se manda después como "solo resolver" (idempotente).
+    pub fn decide_idle(&mut self, local_id: &str, d: &IdleDecision) -> Result<()> {
+        let decision = serde_json::to_value(d)?;
+        match self.queue.get(local_id)? {
+            Some(mut item) => {
+                if let (Value::Object(m), Value::Object(dm)) = (&mut item, decision) {
+                    m.extend(dm);
+                }
+                self.queue.put("idle", &item)
+            }
+            None => {
+                let mut item = json!({"id": local_id, "resolve_only": true});
+                if let (Value::Object(m), Value::Object(dm)) = (&mut item, decision) {
+                    m.extend(dm);
+                }
+                // otro id en la cola para no pisar nada; la llave real va en agent_idle_id
+                let qid = format!("{local_id}-r");
+                item["id"] = json!(qid);
+                item["agent_idle_id"] = json!(local_id);
+                self.queue.put("idle", &item)
+            }
+        }
+    }
+
+    /// ¿Conviene sincronizar ya (por ejemplo, revisar cortes pendientes)?
     pub fn wants_sync(&self) -> bool {
-        !self.prompt_after_sync.is_empty() || self.check_cut_after_sync
+        self.check_cut_after_sync
     }
 
     /// Envía la cola a la base central. Si no hay conexión, todo se queda en la cola cifrada.
@@ -360,13 +398,9 @@ impl Agent {
         }
         for item in self.queue.peek("idle", 1000)? {
             let id = item["id"].as_str().unwrap_or_default().to_string();
-            let db_id = sink.send_idle(&id, item["start"].as_str().unwrap_or(""), item["end"].as_str().unwrap_or(""))?;
+            sink.send_idle(&item)?;
             self.queue.remove(std::slice::from_ref(&id))?;
             sent += 1;
-            if let Some(pos) = self.prompt_after_sync.iter().position(|(pid, _)| *pid == id) {
-                let (_, minutes) = self.prompt_after_sync.remove(pos);
-                self.signals.push(Signal::IdleNeedsDecision { idle_id: db_id, minutes });
-            }
         }
         if self.check_cut_after_sync {
             let today = self.now().date_naive().to_string();
@@ -393,13 +427,15 @@ pub struct DirectSink {
 
 impl DirectSink {
     fn with_user<T>(&self, f: impl FnOnce(&mut nt_core::db::Db, &nt_core::store::User) -> nt_core::R<T>) -> Result<T> {
-        let mut db = self.state.db.lock().unwrap_or_else(|e| e.into_inner());
-        db.tx(|db| {
-            let u = nt_core::service::user_for_token(db, &self.token)?
-                .ok_or_else(|| nt_core::Error::op("Sesión del agente inválida", 401))?;
-            f(db, &u)
-        })
-        .map_err(|e| anyhow::anyhow!("{e}"))
+        self.state
+            .with(|db| {
+                db.tx(|db| {
+                    let u = nt_core::service::user_for_token(db, &self.token)?
+                        .ok_or_else(|| nt_core::Error::op("Sesión del agente inválida", 401))?;
+                    f(db, &u)
+                })
+            })
+            .map_err(|e| anyhow::anyhow!("{e}"))
     }
 }
 
@@ -407,14 +443,31 @@ impl Sink for DirectSink {
     fn send_events(&self, events: &[AgentEvent]) -> Result<()> {
         self.with_user(|db, u| nt_core::service::ingest_events(db, u.id, events).map(|_| ()))
     }
-    fn send_idle(&self, agent_idle_id: &str, start: &str, end: &str) -> Result<i64> {
+    fn send_idle(&self, item: &Value) -> Result<()> {
+        let mut idle: nt_core::service::IdleIn = serde_json::from_value(item.clone())?;
+        if let Some(real) = item["agent_idle_id"].as_str() {
+            idle.id = real.to_string();
+        }
         self.with_user(|db, u| {
-            let r = nt_core::service::ingest_idle(db, u.id, start, end, agent_idle_id, "agent")?;
-            Ok(r["id"].as_i64().unwrap_or(0))
+            let r = nt_core::service::agent_idle(db, u, &idle)?;
+            if let Some(err) = r["resolution"]["error"].as_str() {
+                // p. ej. "mantener" sin actividad previa: queda pendiente para el Corte de Día
+                tracing::warn!("no se pudo aplicar la decisión del aviso: {err}");
+            }
+            Ok(())
         })
     }
     fn pending_cut_days(&self, today: &str) -> Result<Vec<String>> {
         self.with_user(|db, u| nt_core::service::pending_cut_days(db, u.id, Some(today)))
+    }
+    fn catalog(&self) -> Result<Value> {
+        self.with_user(|db, _| {
+            let clients: Vec<Value> = nt_core::store::load_clients(db, true)?
+                .iter()
+                .map(|c| json!({"id": c.id, "name": c.name}))
+                .collect();
+            Ok(json!({"clients": clients, "processes": nt_core::classifier::PROCESSES}))
+        })
     }
 }
 

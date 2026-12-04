@@ -100,7 +100,9 @@ build_exe.bat          Script de empaquetado a ejecutable Windows (.exe)
    ```
 3. Copia `agent/config.example.json` a `agent/config.json` (o despliega en `%LOCALAPPDATA%\TimeTracker\<usuario>\config.json`) indicando el `token` del usuario y `SUPABASE_DB_URL` (o `database_url`).
 
-> **Modo local / pruebas sin red:** Si `SUPABASE_DB_URL` no está definido, `core.db.connect()` utiliza automáticamente SQLite local (`TT_DB` o archivo local), manteniendo exactamente el mismo motor y esquema lógico.
+> **Si Supabase se cae:** la app **no cambia de base en silencio**. Sigue registrando en la cola cifrada (SQLite + AES-256-GCM, llave protegida con DPAPI) en `%LOCALAPPDATA%`, muestra el aviso *"Sin conexión"* y se reconecta sola (un intento cada 3 s como máximo). El aviso de inactividad también funciona sin conexión: la respuesta se guarda en la cola y se sube al volver la red.
+>
+> **Modo local / pruebas:** sin `database_url` se usa una base SQLite local con el mismo esquema.
 
 ---
 
@@ -125,10 +127,13 @@ build_exe.bat
 Genera `dist\TimeTracker\TimeTracker.exe` listo para instalarse en `C:\Program Files\TimeTracker\` y registrarse en el inicio de sesión de cada usuario RDP (`HKLM\Software\Microsoft\Windows\CurrentVersion\Run`).
 
 ### Comportamiento ante Sesiones RDP (`WTS`) e Inactividad
-- **Aislamiento por usuario**: cada sesión remota guarda su cola cifrada y candado en `%LOCALAPPDATA%\TimeTracker\<usuario>\`.
-- **Microcorte RDP (`< 2 min`)**: reanuda silenciosamente al reconectar sin interrumpir al contador.
-- **Pausa recuperable (`5 min` a `4 horas`, mismo día)**: pausa el reloj en el último instante activo y ofrece 3 acciones (*Descartar*, *Mantener en actividad anterior* o *Reasignar a llamada/reunión*).
-- **Fin de jornada / cambio de día (`> 4 horas` o cruce de medianoche)**: descarta automáticamente la noche sin crear bloques ficticios y al iniciar la nueva jornada abre el recordatorio de **Corte de Día** si existen días previos sin cerrar.
+- **Aislamiento por usuario**: cada sesión remota guarda su cola cifrada, latido y catálogo en `%LOCALAPPDATA%` (disco local; no viaja con perfiles móviles). Se copia lo que hubiera en `%APPDATA%` de versiones anteriores.
+- **Prioridad baja**: el proceso corre en *BELOW_NORMAL* con EcoQoS para no competir con Aspel ni con otros usuarios del servidor.
+- **Observación pasiva**: solo lee título de ventana y ruta del proceso; nunca automatiza ni toca ventanas de Aspel (COI, NOI, SAE, Banco, Prod, Caja, Fact). Las lecturas COM/UIA van en un hilo aparte con límite de 300 ms y se saltan ventanas que no responden.
+- **Microcorte RDP (`< 2 min`)**: reanuda sin interrumpir al contador.
+- **Sesión bloqueada o desconectada**: se pausa el muestreo; al volver aparece el aviso de inactividad con 3 acciones.
+- **Cierre de sesión / apagado**: el "último latido" permite recuperar lo pendiente y preguntar por el tiempo fuera.
+- **Corte de Día olvidado**: el día se cierra solo a las 23:59 (sin confirmar bloques) y al día siguiente se pide completar los tiempos muertos.
 
 ---
 

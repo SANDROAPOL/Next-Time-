@@ -53,9 +53,20 @@ impl Sink for HttpSink {
             .collect();
         self.post("/api/agent/events", json!({"events": evs})).map(|_| ())
     }
-    fn send_idle(&self, agent_idle_id: &str, start: &str, end: &str) -> Result<i64> {
-        let r = self.post("/api/agent/idle", json!({"id": agent_idle_id, "start": start, "end": end}))?;
-        r["id"].as_i64().ok_or_else(|| anyhow!("respuesta sin id"))
+    fn send_idle(&self, item: &Value) -> Result<()> {
+        let mut body = item.clone();
+        if let Some(real) = item["agent_idle_id"].as_str() {
+            body["id"] = json!(real);
+        }
+        self.post("/api/agent/idle", body).map(|_| ())
+    }
+    fn catalog(&self) -> Result<Value> {
+        let clients: Vec<Value> = self
+            .get("/api/clients")?
+            .as_array()
+            .map(|a| a.iter().filter(|c| c["active"] != 0).map(|c| json!({"id": c["id"], "name": c["name"]})).collect())
+            .unwrap_or_default();
+        Ok(json!({"clients": clients, "processes": self.get("/api/processes")?}))
     }
     fn pending_cut_days(&self, _today: &str) -> Result<Vec<String>> {
         let r = self.get("/api/cuts/pending")?;

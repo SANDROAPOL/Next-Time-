@@ -1,6 +1,7 @@
 import type { ApiErrorPayload, ApiRequestOptions } from '../types/api'
 import { useToastStore } from '../store/toastStore'
 
+import { useConnectionStore } from '../store/connectionStore'
 import { API_BASE_URL } from './runtime'
 
 export const TOKEN_STORAGE_KEY = 'nt-token'
@@ -64,13 +65,8 @@ export async function apiRequest<T>(
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Error de conexión.'
-    if (!suppressToast) {
-      useToastStore.getState().addToast({
-        kind: 'error',
-        title: 'Sin conexión con Next Time',
-        message,
-      })
-    }
+    // sin red: lo explica el aviso fijo "Sin conexión" (no se llena de errores)
+    useConnectionStore.getState().setOffline(true)
     throw new ApiError(message, 0)
   }
 
@@ -83,6 +79,11 @@ export async function apiRequest<T>(
       payload = body
     }
     const message = getErrorMessage(payload, `La solicitud falló (${response.status}).`)
+    if (response.status === 503) {
+      // sin conexión con la base: el aviso fijo lo explica; no se llenan de errores
+      useConnectionStore.getState().setOffline(true)
+      throw new ApiError(message, 503)
+    }
     if (response.status === 401 && !path.includes('login')) {
       onUnauthorized?.()
       throw new ApiError(message, 401)
@@ -97,6 +98,7 @@ export async function apiRequest<T>(
     throw new ApiError(message, response.status)
   }
 
+  useConnectionStore.getState().setOffline(false)
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }

@@ -15,6 +15,7 @@ import {
   Scissors,
   Trash2,
 } from 'lucide-react'
+import { ToolChip } from '../components/ToolIcon'
 import { EmptyState } from '../components/ui/EmptyState'
 import { GlassButton } from '../components/ui/GlassButton'
 import { GlassCard } from '../components/ui/GlassCard'
@@ -372,9 +373,9 @@ export function WorkspacePage() {
           <div className="alert-banner-copy">
             <Lock aria-hidden="true" size={18} />
             <span>
-              Este día no se cerró a tiempo y se cerró automáticamente a las <strong>23:59</strong>. Lo que ya tenía
-              cliente quedó confirmado; justifica los tiempos muertos y los bloques sin cliente, y luego pulsa{' '}
-              <strong>Completar corte</strong>.
+              Este día no se cerró a tiempo y se cerró automáticamente a las <strong>23:59</strong>. Nada se ha
+              confirmado todavía: revisa tus bloques, justifica los tiempos muertos y asigna cliente a lo pendiente; al
+              pulsar <strong>Completar corte</strong> se valida todo.
             </span>
           </div>
         </GlassCard>
@@ -936,9 +937,7 @@ function BlockRows({
         <td>
           <div className="tool-chips">
             {b.tools.map((t) => (
-              <span className="tool-chip" key={t}>
-                {t}
-              </span>
+              <ToolChip key={t} tool={t} />
             ))}
           </div>
           {b.detection && <div className="detection-caption">{b.detection}</div>}
@@ -993,7 +992,7 @@ function BlockRows({
                 <ul className="tt-files-list">
                   {b.files.map((f, idx) => (
                     <li key={`${f.tool}-${f.label}-${idx}`}>
-                      <span className="tool-chip">{f.tool}</span>
+                      <ToolChip tool={f.tool} />
                       <strong>{f.label}</strong>
                       <span className="muted-text">{formatHM(f.seconds)}</span>
                       {(f.path || f.url) && (

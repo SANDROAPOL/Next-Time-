@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
+import { OfflineBanner } from '../OfflineBanner'
 
 export function MainLayout() {
   const [collapsed, setCollapsed] = useState(false)
@@ -19,6 +20,7 @@ export function MainLayout() {
       />
       <div className={`main-column${collapsed ? ' main-column--wide' : ''}`}>
         <Topbar onMobileMenu={() => setMobileOpen(true)} />
+        <OfflineBanner />
         <main className="main-content">
           <motion.div
             animate={{ opacity: 1, y: 0 }}

@@ -5,16 +5,20 @@ import { BrandMark } from '../components/brand/BrandMark'
 import { GlassButton } from '../components/ui/GlassButton'
 import { GlassInput } from '../components/ui/GlassInput'
 import { GlassSelect } from '../components/ui/GlassSelect'
-import { desktop } from '../services/runtime'
+import { desktop, isDesktop } from '../services/runtime'
 import { fetchClients, fetchProcesses, resolveIdle } from '../services/timetrackerApi'
-import type { Client } from '../types/api'
+
+interface Option {
+  id: number
+  name: string
+}
 
 /** Notificación de retorno (Especificación 5.1): tres acciones sobre el tiempo inactivo. */
 export function IdlePage() {
   const { id } = useParams()
   const [params] = useSearchParams()
   const minutes = Number(params.get('minutes') || '0')
-  const [clients, setClients] = useState<Client[]>([])
+  const [clients, setClients] = useState<Option[]>([])
   const [processes, setProcesses] = useState<string[]>([])
   const [clientId, setClientId] = useState('')
   const [process, setProcess] = useState('Llamadas y Reuniones')
@@ -23,23 +27,37 @@ export function IdlePage() {
   const [done, setDone] = useState('')
 
   useEffect(() => {
+    const keepProcesses = (p: string[]) => setProcesses(p.filter((x) => x !== 'Sin clasificar'))
+    if (isDesktop) {
+      // la app guarda clientes y procesos para que el aviso funcione aunque no haya conexión
+      void desktop<{ clients: Option[]; processes: string[] }>('idle_options').then((o) => {
+        if (o?.clients?.length) setClients(o.clients)
+        if (o?.processes?.length) keepProcesses(o.processes)
+      })
+    }
     fetchClients()
-      .then((c) => setClients(c.filter((x) => x.active)))
-      .catch(() => setClients([]))
+      .then((c) => setClients(c.filter((x) => x.active).map((x) => ({ id: x.id, name: x.name }))))
+      .catch(() => undefined)
     fetchProcesses()
-      .then((p) => setProcesses(p.filter((x) => x !== 'Sin clasificar')))
-      .catch(() => setProcesses([]))
+      .then(keepProcesses)
+      .catch(() => undefined)
   }, [])
 
   async function resolve(action: 'discard' | 'keep' | 'reassign') {
     setBusy(action)
+    const decision = {
+      action,
+      client_id: action === 'reassign' && clientId ? Number(clientId) : null,
+      process: action === 'reassign' ? process : null,
+      notes: action === 'reassign' && notes ? notes : null,
+    }
     try {
-      await resolveIdle(Number(id), {
-        action,
-        client_id: action === 'reassign' && clientId ? Number(clientId) : null,
-        process: action === 'reassign' ? process : null,
-        notes: action === 'reassign' && notes ? notes : null,
-      })
+      if (isDesktop) {
+        // se guarda en la cola cifrada del agente y se sube cuando haya conexión
+        await desktop('idle_decision', { id, decision })
+      } else {
+        await resolveIdle(Number(id), decision)
+      }
       setDone(action === 'discard' ? 'Tiempo descartado.' : 'Listo, el tiempo se sumó a tu día.')
       window.setTimeout(() => void desktop('close_window'), 900)
     } catch {

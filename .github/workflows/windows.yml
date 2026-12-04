@@ -2,7 +2,7 @@ name: Next Time · Windows y macOS
 
 on:
   push:
-    branches: [tauri]
+    branches: [main, tauri]
   workflow_dispatch:
 
 permissions:

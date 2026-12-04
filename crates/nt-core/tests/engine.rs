@@ -361,7 +361,7 @@ fn login_logout_and_password() {
     let token = r["token"].as_str().unwrap().to_string();
     assert_eq!(r["user"]["role"], "contador");
     assert_eq!(S::user_for_token(&mut db, &token).unwrap().unwrap().id, ANA);
-    assert_eq!(S::user_for_token(&mut db, "demo-ana").unwrap().unwrap().id, ANA);
+    assert!(S::user_for_token(&mut db, "demo-ana").unwrap().is_none(), "sin tokens fijos");
     S::logout(&mut db, &token).unwrap();
     assert!(S::user_for_token(&mut db, &token).unwrap().is_none());
     assert_eq!(status_of(S::set_password(&mut db, CARLOS, "corta")), 422);
@@ -462,7 +462,8 @@ fn forgotten_day_closes_at_2359_and_next_day_asks_for_dead_times() {
     let closure = store::get_day_closure(&mut db, ANA, YESTERDAY).unwrap().unwrap();
     assert!(closure["closed_at"].as_str().unwrap().starts_with(&format!("{YESTERDAY}T23:59:00")));
     assert_eq!(closure["auto"], 1);
-    assert_eq!(closure["total_seconds"], 50 * 60, "lo que ya tenía cliente quedó confirmado");
+    assert_eq!(closure["total_seconds"], 0, "el cierre automático no confirma nada sin el usuario");
+    assert!(S::profitability(&mut db, YESTERDAY, YESTERDAY, None).unwrap().is_empty(), "nada llega a reportes");
 
     let st = S::get_day_for_viewer(&mut db, &ana, ANA, YESTERDAY, Some(TODAY)).unwrap();
     assert_eq!(st["closed"], true);

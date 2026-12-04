@@ -286,9 +286,61 @@ mod tests {
     }
 
     #[test]
+    fn idle_decision_taken_offline_travels_in_the_queue() {
+        let state = Arc::new(nt_core::api::AppState::new(nt_core::open_db(":memory:", true).unwrap()));
+        let token = state.with(|db| nt_core::service::login(db, "ana@despacho.mx", nt_core::store::DEMO_PASSWORD)).unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let mut r = Rig::new("2026-11-24T09:00:00-06:00");
+        r.win("NOI.exe", "Aspel-NOI 11.0 - Empresa 04 - BS ECOLOGICO SA DE CV");
+        r.tick();
+        r.adv(600);
+        r.fake.lock().unwrap().idle = 400.0;
+        r.tick();
+        r.adv(1800);
+        r.fake.lock().unwrap().idle = 0.0;
+        r.tick();
+        let Some(Signal::IdleNeedsDecision { local_id, minutes }) = r.agent.take_signals().into_iter().next() else {
+            panic!("debía preguntar")
+        };
+        assert_eq!(minutes, 37);
+        // sin conexión: el usuario responde y la respuesta se guarda en la cola cifrada
+        let d = agent::IdleDecision { action: "reassign".into(), client_id: Some(2), process: Some(nt_core::classifier::LLAMADAS.into()), notes: Some("Llamada con Planeta".into()) };
+        r.agent.decide_idle(&local_id, &d).unwrap();
+        assert!(r.agent.sync(&DirectSink { state: state.clone(), token: "sin-red".into() }).is_err());
+        // vuelve la conexión: se sube el periodo ya resuelto
+        r.agent.sync(&DirectSink { state: state.clone(), token: token.clone() }).unwrap();
+        let blocks = state.with(|db| nt_core::service::serialize_blocks(db, 1, "2026-11-24")).unwrap();
+        let call = blocks.iter().find(|b| b["process"] == nt_core::classifier::LLAMADAS).expect("bloque de llamada");
+        assert_eq!(call["client_id"], 2);
+        assert_eq!(call["total_seconds"], 36 * 60 + 40);
+        assert!(state.with(|db| nt_core::service::pending_idles(db, 1, None)).unwrap().is_empty());
+
+        // y si ya se había subido, la decisión se manda después
+        r.adv(60);
+        r.tick();
+        r.fake.lock().unwrap().idle = 400.0;
+        r.adv(600);
+        r.tick();
+        r.fake.lock().unwrap().idle = 0.0;
+        r.adv(60);
+        r.tick();
+        let Some(Signal::IdleNeedsDecision { local_id, .. }) = r.agent.take_signals().into_iter().next() else { panic!() };
+        r.agent.sync(&DirectSink { state: state.clone(), token: token.clone() }).unwrap();
+        assert_eq!(state.with(|db| nt_core::service::pending_idles(db, 1, None)).unwrap().len(), 1);
+        r.agent.decide_idle(&local_id, &agent::IdleDecision { action: "discard".into(), client_id: None, process: None, notes: None }).unwrap();
+        r.agent.sync(&DirectSink { state, token }).unwrap();
+    }
+
+    #[test]
     fn sync_to_core_database_and_offline_queue() {
-        let state = Arc::new(nt_core::api::AppState { db: Mutex::new(nt_core::open_db(":memory:", true).unwrap()) });
-        let sink = DirectSink { state: state.clone(), token: "demo-ana".into() };
+        let state = Arc::new(nt_core::api::AppState::new(nt_core::open_db(":memory:", true).unwrap()));
+        let token = state.with(|db| nt_core::service::login(db, "ana@despacho.mx", nt_core::store::DEMO_PASSWORD)).unwrap()["token"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let sink = DirectSink { state: state.clone(), token };
         let mut r = Rig::new("2026-11-24T09:00:00-06:00");
         r.win("NOI.exe", "Aspel-NOI 11.0 - Empresa 04 - BS ECOLOGICO SA DE CV");
         r.tick();
@@ -304,14 +356,14 @@ mod tests {
         assert!(r.agent.sync(&bad).is_err());
         assert_eq!(r.agent.queued(), 2);
 
+        // el aviso sale al regresar, sin esperar a la conexión
+        let sig = r.agent.take_signals();
+        assert!(matches!(&sig[0], Signal::IdleNeedsDecision { minutes: 17, .. }), "{sig:?}");
         let sent = r.agent.sync(&sink).unwrap();
         assert_eq!(sent, 2);
         assert_eq!(r.agent.queued(), 0);
-        let sig = r.agent.take_signals();
-        assert!(matches!(sig[0], Signal::IdleNeedsDecision { minutes: 17, .. }), "{sig:?}");
 
-        let mut db = state.db.lock().unwrap();
-        let blocks = nt_core::service::serialize_blocks(&mut db, 1, "2026-11-24").unwrap();
+        let blocks = state.with(|db| nt_core::service::serialize_blocks(db, 1, "2026-11-24")).unwrap();
         assert_eq!(blocks[0]["client_id"], 1);
         assert_eq!(blocks[0]["total_seconds"], 200); // 600 s - 400 s de inactividad
     }

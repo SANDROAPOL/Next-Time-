@@ -9,6 +9,7 @@
 //!   las esconde, cerrar sesión no apaga el agente, arranca con Windows y un proceso vigilante
 //!   (más una tarea programada) lo vuelve a abrir si alguien termina el proceso.
 
+use nt_agent::agent::IdleDecision;
 use nt_agent::{Agent, AgentConfig, DirectSink, HttpSink, Queue, Signal, Sink};
 use nt_core::api::AppState;
 use serde::{Deserialize, Serialize};
@@ -36,21 +37,29 @@ struct Config {
     /// Sesión del agente (se renueva al iniciar sesión en la app).
     #[serde(default)]
     token: Option<String>,
+    /// Usuario de esa sesión (para seguir registrando aunque al abrir no haya conexión).
+    #[serde(default)]
+    user_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
 struct AgentStatus {
     tracking: bool,
     idle: bool,
+    /// ¿La última sincronización con la base funcionó?
+    online: bool,
     queued: usize,
     app: Option<String>,
     title: Option<String>,
     last_sync_error: Option<String>,
+    user_id: Option<i64>,
 }
 
 enum Cmd {
     /// Inicio de sesión en la app: el agente registra a ese usuario.
     Login(String),
+    /// Respuesta del usuario al aviso de inactividad (id local de la cola).
+    Decide(String, IdleDecision),
 }
 
 struct Shared {
@@ -158,11 +167,11 @@ fn toggle_panel(app: &AppHandle) {
     }
 }
 
-fn open_idle_window(app: &AppHandle, idle_id: i64, minutes: i64) {
+fn open_idle_window(app: &AppHandle, local_id: &str, minutes: i64) {
     if let Some(old) = app.get_webview_window("idle") {
         let _ = old.destroy();
     }
-    let route = format!("#/idle/{idle_id}?minutes={minutes}");
+    let route = format!("#/idle/{local_id}?minutes={minutes}");
     if let Ok(w) = with_route(app, "idle", &route)
         .title("Next Time · Tiempo inactivo")
         .inner_size(560.0, 500.0)
@@ -193,11 +202,30 @@ fn make_sink(shared: &Shared, token: &str) -> Box<dyn Sink + Send> {
 
 /// Identifica al usuario de la sesión y lee los ajustes del despacho.
 fn resolve_user(shared: &Shared, token: &str) -> Option<(i64, AgentConfig)> {
+    let online = resolve_user_online(shared, token);
+    let mut cfg = shared.cfg.lock().unwrap();
+    match online {
+        Some((uid, ac)) => {
+            cfg.user_id = Some(uid);
+            drop(cfg);
+            shared.save_cfg();
+            Some((uid, ac))
+        }
+        // sin conexión: se sigue con el usuario de la última sesión (todo va a la cola cifrada)
+        None if cfg.token.as_deref() == Some(token) => cfg.user_id.map(|u| (u, AgentConfig::default())),
+        None => None,
+    }
+}
+
+fn resolve_user_online(shared: &Shared, token: &str) -> Option<(i64, AgentConfig)> {
     if let Some(core) = &shared.core {
-        let mut db = core.db.lock().unwrap_or_else(|e| e.into_inner());
-        let user = nt_core::service::user_for_token(&mut db, token).ok().flatten()?;
-        let settings = nt_core::store::get_settings(&mut db).ok()?;
-        return Some((user.id, nt_agent::agent::config_from_settings(&settings)));
+        return core
+            .with(|db| {
+                let user = nt_core::service::user_for_token(db, token)?.ok_or_else(|| nt_core::Error::op("sesión", 401))?;
+                let settings = nt_core::store::get_settings(db)?;
+                Ok((user.id, nt_agent::agent::config_from_settings(&settings)))
+            })
+            .ok();
     }
     let base = shared.api_base.trim_end_matches("/api").to_string();
     let get = |path: &str| -> Option<serde_json::Value> {
@@ -216,7 +244,13 @@ fn ureq_get(url: &str, token: &str) -> Option<serde_json::Value> {
     nt_agent::http::get_json(url, token).ok()
 }
 
-fn start_agent(shared: &Shared, token: &str) -> Option<(Agent, Box<dyn Sink + Send>)> {
+struct Running {
+    agent: Agent,
+    sink: Box<dyn Sink + Send>,
+    user_id: i64,
+}
+
+fn start_agent(shared: &Shared, token: &str) -> Option<Running> {
     let (user_id, cfg) = resolve_user(shared, token)?;
     // una cola cifrada por usuario: lo pendiente de un usuario nunca se manda con la sesión de otro
     let queue = Queue::open(
@@ -227,55 +261,69 @@ fn start_agent(shared: &Shared, token: &str) -> Option<(Agent, Box<dyn Sink + Se
     .ok()?;
     let mut agent = Agent::new(cfg, nt_agent::system_collector(), queue, Box::new(nt_core::time::now_local));
     // "último latido": si Windows cerró la sesión o se apagó el equipo, se recupera lo que
-    // faltaba guardar y se pregunta por el tiempo fuera (o se pide el Corte de Día)
+    // faltaba guardar y se pregunta por el tiempo fuera
     match agent.with_heartbeat(shared.data_dir.join(format!("heartbeat-{user_id}.json"))) {
         Ok(r) => tracing::info!("agente iniciado para el usuario {user_id} ({r:?})"),
         Err(e) => tracing::warn!("no se pudo recuperar el último latido: {e}"),
     }
-    Some((agent, make_sink(shared, token)))
+    Some(Running { agent, sink: make_sink(shared, token), user_id })
+}
+
+/// Clientes y procesos para el aviso de inactividad, guardados para usarlos sin conexión.
+fn catalog_path(shared: &Shared, user_id: i64) -> PathBuf {
+    shared.data_dir.join(format!("catalogo-{user_id}.json"))
 }
 
 fn agent_loop(app: AppHandle, rx: Receiver<Cmd>) {
     let shared = app.state::<Arc<Shared>>().inner().clone();
-    let mut running: Option<(Agent, Box<dyn Sink + Send>)> = None;
-    if let Some(t) = shared.cfg.lock().unwrap().token.clone() {
-        running = start_agent(&shared, &t);
-    }
+    let mut running: Option<Running> = None;
+    let mut last_start_try = Instant::now() - Duration::from_secs(60);
     let mut last_sync = Instant::now() - SYNC_EVERY;
+    let mut last_catalog = Instant::now() - Duration::from_secs(3600);
     let mut last_emit = Instant::now() - Duration::from_secs(60);
+    let mut online = false;
     loop {
-        let wait = running.as_ref().map(|(a, _)| a.cfg.sample_seconds).unwrap_or(2.0);
+        // con sesión guardada pero sin agente (p. ej. abrió sin conexión): reintentar cada 30 s
+        if running.is_none() && last_start_try.elapsed() > Duration::from_secs(30) {
+            last_start_try = Instant::now();
+            if let Some(t) = shared.cfg.lock().unwrap().token.clone() {
+                running = start_agent(&shared, &t);
+            }
+        }
+        let wait = running.as_ref().map(|r| r.agent.cfg.sample_seconds).unwrap_or(2.0);
         match rx.recv_timeout(Duration::from_secs_f64(wait)) {
             Ok(Cmd::Login(token)) => {
                 // cambio de usuario en la app: se cierra lo del anterior y se sigue con el nuevo
-                if let Some((mut a, s)) = running.take() {
-                    let _ = a.flush();
-                    let _ = a.sync(s.as_ref());
+                if let Some(mut r) = running.take() {
+                    let _ = r.agent.flush();
+                    let _ = r.agent.sync(r.sink.as_ref());
                 }
-                running = start_agent(&shared, &token);
-                shared.cfg.lock().unwrap().token = Some(token);
+                shared.cfg.lock().unwrap().token = Some(token.clone());
                 shared.save_cfg();
+                running = start_agent(&shared, &token);
+                last_catalog = Instant::now() - Duration::from_secs(3600);
+            }
+            Ok(Cmd::Decide(local_id, d)) => {
+                if let Some(r) = running.as_mut() {
+                    if let Err(e) = r.agent.decide_idle(&local_id, &d) {
+                        tracing::warn!("no se pudo guardar la respuesta del aviso: {e}");
+                    }
+                    last_sync = Instant::now() - SYNC_EVERY; // se intenta subir ya
+                }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
         }
-        let Some((agent, sink)) = running.as_mut() else { continue };
-        if let Err(e) = agent.tick() {
+        let Some(r) = running.as_mut() else { continue };
+        if let Err(e) = r.agent.tick() {
             tracing::warn!("muestreo: {e}");
         }
-        let mut sync_error = None;
-        if last_sync.elapsed() >= SYNC_EVERY || agent.wants_sync() {
-            last_sync = Instant::now();
-            if let Err(e) = agent.sync(sink.as_ref()) {
-                tracing::warn!("sin conexión, se queda en la cola: {e}");
-                sync_error = Some(e.to_string());
-            }
-        }
-        for sig in agent.take_signals() {
+        // el aviso de inactividad sale en cuanto el usuario regresa, con o sin conexión
+        for sig in r.agent.take_signals() {
             match sig {
-                Signal::IdleNeedsDecision { idle_id, minutes } => {
+                Signal::IdleNeedsDecision { local_id, minutes } => {
                     let h = app.clone();
-                    let _ = app.run_on_main_thread(move || open_idle_window(&h, idle_id, minutes));
+                    let _ = app.run_on_main_thread(move || open_idle_window(&h, &local_id, minutes));
                 }
                 Signal::DayCutPending(days) => {
                     let h = app.clone();
@@ -284,17 +332,37 @@ fn agent_loop(app: AppHandle, rx: Receiver<Cmd>) {
                 }
             }
         }
+        let mut sync_error = None;
+        if last_sync.elapsed() >= SYNC_EVERY || r.agent.wants_sync() {
+            last_sync = Instant::now();
+            match r.agent.sync(r.sink.as_ref()) {
+                Ok(_) => online = true,
+                Err(e) => {
+                    online = false;
+                    tracing::warn!("sin conexión, se queda en la cola cifrada: {e}");
+                    sync_error = Some(e.to_string());
+                }
+            }
+            if online && last_catalog.elapsed() > Duration::from_secs(300) {
+                if let Ok(c) = r.sink.catalog() {
+                    let _ = std::fs::write(catalog_path(&shared, r.user_id), c.to_string());
+                    last_catalog = Instant::now();
+                }
+            }
+        }
         let status = AgentStatus {
-            tracking: agent.current_window().is_some() && !agent.is_idle(),
-            idle: agent.is_idle(),
-            queued: agent.queued(),
-            app: agent.current_window().map(|w| nt_core::classifier::tool_for(&w.process_name, &w.url)),
-            title: agent.current_window().map(|w| w.window_title.clone()),
-            last_sync_error: sync_error.or_else(|| shared.status.lock().unwrap().last_sync_error.clone()),
+            tracking: r.agent.current_window().is_some() && !r.agent.is_idle(),
+            idle: r.agent.is_idle(),
+            online,
+            queued: r.agent.queued(),
+            app: r.agent.current_window().map(|w| nt_core::classifier::tool_for(&w.process_name, &w.url)),
+            title: r.agent.current_window().map(|w| w.window_title.clone()),
+            last_sync_error: sync_error.or_else(|| shared.status.lock().unwrap().last_sync_error.clone()).filter(|_| !online),
+            user_id: Some(r.user_id),
         };
         let changed = {
             let mut cur = shared.status.lock().unwrap();
-            let changed = cur.tracking != status.tracking || cur.idle != status.idle || cur.app != status.app;
+            let changed = cur.tracking != status.tracking || cur.idle != status.idle || cur.app != status.app || cur.online != status.online;
             *cur = status.clone();
             changed
         };
@@ -303,7 +371,8 @@ fn agent_loop(app: AppHandle, rx: Receiver<Cmd>) {
             let _ = app.emit("agent-status", status.clone());
             if let Some(tray) = app.tray_by_id("main") {
                 let label = if status.idle { "Fuera de la computadora" } else { "Registrando" };
-                let _ = tray.set_tooltip(Some(format!("Next Time · {label}")));
+                let net = if online { "" } else { " · sin conexión (se guarda en el equipo)" };
+                let _ = tray.set_tooltip(Some(format!("Next Time · {label}{net}")));
             }
         }
     }
@@ -323,6 +392,22 @@ fn agent_login(token: String, shared: tauri::State<Arc<Shared>>) {
 #[tauri::command]
 fn agent_status(shared: tauri::State<Arc<Shared>>) -> AgentStatus {
     shared.status.lock().unwrap().clone()
+}
+
+/// Respuesta del aviso de inactividad: se guarda en la cola cifrada (funciona sin conexión).
+#[tauri::command]
+fn idle_decision(id: String, decision: IdleDecision, shared: tauri::State<Arc<Shared>>) {
+    let _ = shared.tx.send(Cmd::Decide(id, decision));
+}
+
+/// Clientes y procesos para el aviso (de la base si hay conexión; si no, los guardados).
+#[tauri::command]
+fn idle_options(shared: tauri::State<Arc<Shared>>) -> serde_json::Value {
+    let uid = shared.status.lock().unwrap().user_id.or(shared.cfg.lock().unwrap().user_id);
+    let cached = uid
+        .and_then(|u| std::fs::read_to_string(catalog_path(&shared, u)).ok())
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
+    cached.unwrap_or_else(|| serde_json::json!({"clients": [], "processes": nt_core::classifier::PROCESSES}))
 }
 
 #[tauri::command]
@@ -368,6 +453,21 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     Ok(())
+}
+
+/// Versiones anteriores guardaban en %APPDATA% (perfil móvil): se copian a %LOCALAPPDATA%.
+fn migrate_roaming(old: &std::path::Path, new: &std::path::Path) {
+    if old == new || new.join("config.json").exists() || !old.join("config.json").exists() {
+        return;
+    }
+    if let Ok(entries) = std::fs::read_dir(old) {
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_file() {
+                let _ = std::fs::copy(&p, new.join(e.file_name()));
+            }
+        }
+    }
 }
 
 // ================================================================ que nadie lo pueda detener
@@ -472,11 +572,17 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![api_base, agent_login, agent_status, open_main, close_window])
+        .invoke_handler(tauri::generate_handler![api_base, agent_login, agent_status, idle_decision, idle_options, open_main, close_window])
         .setup(move |app| {
-            let data_dir = app.path().app_data_dir()?;
+            // %LOCALAPPDATA%: disco local; con perfiles móviles en RDP no viaja por la red
+            let data_dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
+            if let Ok(old) = app.path().app_data_dir() {
+                migrate_roaming(&old, &data_dir);
+            }
             init_logging(&data_dir);
+            #[cfg(windows)]
+            nt_agent::windows::lower_priority();
             let cfg_path = data_dir.join("config.json");
             let cfg = load_cfg(&cfg_path);
 
@@ -484,15 +590,15 @@ pub fn run() {
             let (core, api_base) = match &cfg.server_url {
                 Some(url) => (None, format!("{}/api", url.trim_end_matches('/'))),
                 None => {
-                    let url = cfg.database_url.clone().unwrap_or_else(|| data_dir.join("nexttime.db").to_string_lossy().to_string());
-                    let db = match nt_core::open_db(&url, true) {
-                        Ok(db) => db,
-                        Err(e) => {
-                            tracing::error!("no se pudo abrir la base {url}: {e}; se usa la base local");
-                            nt_core::open_db(&data_dir.join("nexttime.db").to_string_lossy(), true).map_err(|e| anyhow::anyhow!("{e}"))?
+                    let core = match cfg.database_url.clone().filter(|u| !u.trim().is_empty()) {
+                        // Supabase: se conecta cuando haga falta y se reconecta solo; nunca se
+                        // cambia a otra base (el agente guarda todo en su cola mientras tanto)
+                        Some(url) => Arc::new(AppState::lazy(&url)),
+                        None => {
+                            let path = data_dir.join("nexttime.db").to_string_lossy().to_string();
+                            Arc::new(AppState::new(nt_core::open_db(&path, true).map_err(|e| anyhow::anyhow!("{e}"))?))
                         }
                     };
-                    let core = Arc::new(AppState { db: Mutex::new(db) });
                     // puerto aleatorio por sesión: en un servidor RDP cada usuario tiene su propia API
                     let listener = tauri::async_runtime::block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))?;
                     let port = listener.local_addr()?.port();

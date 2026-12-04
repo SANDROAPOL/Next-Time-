@@ -241,6 +241,12 @@ pub fn init_db(db: &mut Db, seed: bool) -> R<()> {
             seed_demo_login_and_rates(db)?;
         }
     }
+    // los tokens fijos de la versión Python (demo-ana, demo-admin…) dejaban entrar sin
+    // contraseña: se reemplazan por valores aleatorios; solo vale el login
+    for r in db.query("SELECT id FROM users WHERE token LIKE 'demo-%'", p![])? {
+        let random = hex::encode(rand::random::<[u8; 24]>());
+        db.exec("UPDATE users SET token = ? WHERE id = ?", p![random, r.i("id")])?;
+    }
     Ok(())
 }
 

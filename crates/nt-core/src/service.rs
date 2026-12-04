@@ -372,8 +372,8 @@ fn end_of_day(day: &str) -> String {
 }
 
 /// Cierra a las 23:59 los días anteriores a `today` que nadie cerró (todos los usuarios si
-/// `user_id` es None). Confirma lo que ya tiene cliente; tiempos muertos y bloques sin cliente
-/// quedan pendientes para que el usuario los llene al día siguiente.
+/// `user_id` es None). No confirma nada (Especificación 6: nada llega a los reportes sin que el
+/// usuario lo valide): bloques y tiempos muertos quedan pendientes para completarlos al día siguiente.
 /// Se aplica en cuanto alguien consulta (aunque la computadora haya estado apagada a las 23:59).
 pub fn auto_close_overdue(db: &mut Db, user_id: Option<i64>, today: Option<&str>) -> R<Vec<(i64, String)>> {
     let t = today_or(today);
@@ -393,12 +393,6 @@ pub fn auto_close_overdue(db: &mut Db, user_id: Option<i64>, today: Option<&str>
             continue;
         }
         detect_dead_times(db, uid, &day)?;
-        let ts = now_iso();
-        db.exec(
-            "UPDATE blocks SET status = 'confirmed', touched = 1, confirmed_at = ?, updated_at = ?
-             WHERE user_id = ? AND day = ? AND status = 'pending' AND client_id IS NOT NULL",
-            p![&ts, &ts, uid, &day],
-        )?;
         let total = sum_secs(serialize_blocks(db, uid, &day)?.iter().filter(|b| b["status"] == "confirmed"));
         record_day_closure_at(db, uid, &day, uid, total, "Cierre automático a las 23:59", &end_of_day(&day), true)?;
         audit(db, uid, "auto_close_day", json!({"day": day, "total_seconds": total}))?;
@@ -1068,18 +1062,14 @@ pub fn logout(db: &mut Db, token: &str) -> R<()> {
     Ok(())
 }
 
-/// Usuario de una sesión de login o, si no, de un token fijo de agente (`demo-ana`…).
+/// Usuario de una sesión de login (correo + contraseña). No existen tokens fijos.
 pub fn user_for_token(db: &mut Db, token: &str) -> R<Option<User>> {
     if token.is_empty() {
         return Ok(None);
     }
-    if let Some(r) = db.one(
-        "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND u.active = 1",
-        p![token],
-    )? {
-        return Ok(Some(User::from_row(&r)));
-    }
-    store::get_user_by_token(db, token)
+    Ok(db
+        .one("SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND u.active = 1", p![token])?
+        .map(|r| User::from_row(&r)))
 }
 
 pub fn set_password(db: &mut Db, user_id: i64, new_password: &str) -> R<()> {

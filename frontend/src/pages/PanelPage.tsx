@@ -11,6 +11,7 @@ import { formatHM, todayIso } from '../utils/formatTime'
 interface AgentStatus {
   tracking: boolean
   idle: boolean
+  online: boolean
   queued: number
   app: string | null
   title: string | null
@@ -105,6 +106,12 @@ export function PanelPage() {
             </li>
           ))}
         </ul>
+      )}
+
+      {status && !status.online && (
+        <div className="panel-offline">
+          Sin conexión: {status.queued} registro(s) guardados en este equipo; se subirán solos.
+        </div>
       )}
 
       {pendingDead > 0 && (

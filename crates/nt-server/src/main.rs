@@ -3,7 +3,7 @@
 //!
 //!     nt-server --db timetracker.db --addr 127.0.0.1:47611 --web frontend/dist [--demo]
 //!     nt-server --db "postgresql://...supabase..." --addr 0.0.0.0:8080
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
@@ -19,11 +19,17 @@ async fn main() -> anyhow::Result<()> {
         .unwrap_or_else(|| "timetracker.db".into());
     let addr = arg(&args, "--addr").unwrap_or_else(|| "127.0.0.1:47611".into());
     let web = arg(&args, "--web").map(std::path::PathBuf::from);
-    let mut db = nt_core::open_db(&db_url, true).map_err(|e| anyhow::anyhow!("{e}"))?;
+    // con Supabase/PostgreSQL arranca aunque la base no responda y se reconecta sola
+    let state = if nt_core::db::is_postgres_url(&db_url) {
+        Arc::new(nt_core::api::AppState::lazy(&db_url))
+    } else {
+        Arc::new(nt_core::api::AppState::new(nt_core::open_db(&db_url, true).map_err(|e| anyhow::anyhow!("{e}"))?))
+    };
     if args.iter().any(|a| a == "--demo") {
-        nt_core::demo::load_demo_day(&mut db, &nt_core::time::today()).map_err(|e| anyhow::anyhow!("{e}"))?;
-        tracing::info!("jornada de ejemplo cargada");
+        match state.with(|db| nt_core::demo::load_demo_day(db, &nt_core::time::today())) {
+            Ok(()) => tracing::info!("jornada de ejemplo cargada"),
+            Err(e) => tracing::warn!("no se cargó la jornada de ejemplo: {e}"),
+        }
     }
-    let state = Arc::new(nt_core::api::AppState { db: Mutex::new(db) });
     nt_core::api::serve(state, &addr, web).await
 }

@@ -299,6 +299,14 @@ impl Db {
         matches!(self.backend, Backend::Pg(_))
     }
 
+    /// ¿Se perdió la conexión con el servidor (solo PostgreSQL)?
+    pub fn is_closed(&self) -> bool {
+        match &self.backend {
+            Backend::Pg(c) => c.is_closed(),
+            Backend::Sqlite(_) => false,
+        }
+    }
+
     /// Ejecuta un script con varias sentencias (sin parámetros).
     pub fn batch(&mut self, sql: &str) -> R<()> {
         match &mut self.backend {

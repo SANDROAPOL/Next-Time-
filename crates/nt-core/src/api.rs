@@ -17,8 +17,67 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+/// Estado compartido: la base de datos (SQLite o Supabase) con reconexión automática.
+///
+/// Nunca se cambia a otra base: si Supabase no responde, las llamadas devuelven 503
+/// ("Sin conexión") y se vuelve a intentar en la siguiente; el agente guarda todo en su
+/// cola SQLite cifrada mientras tanto.
 pub struct AppState {
-    pub db: Mutex<Db>,
+    url: String,
+    db: Mutex<Option<Db>>,
+    last_try: Mutex<Option<std::time::Instant>>,
+}
+
+impl AppState {
+    /// Con una base ya abierta.
+    pub fn new(db: Db) -> AppState {
+        AppState { url: db.url.clone(), db: Mutex::new(Some(db)), last_try: Mutex::new(None) }
+    }
+
+    /// Conecta cuando se necesite (y reintenta si no hay conexión).
+    pub fn lazy(url: &str) -> AppState {
+        AppState { url: url.to_string(), db: Mutex::new(None), last_try: Mutex::new(None) }
+    }
+
+    pub fn is_connected(&self) -> bool {
+        self.db.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|d| !d.is_closed())
+    }
+
+    /// Ejecuta `f` con la base; si la conexión se perdió, se reconecta.
+    pub fn with<T>(&self, f: impl FnOnce(&mut Db) -> R<T>) -> R<T> {
+        let mut guard = self.db.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.as_ref().is_some_and(|d| d.is_closed()) {
+            tracing::warn!("se perdió la conexión con la base; se reconectará");
+            *guard = None;
+        }
+        if guard.is_none() {
+            // no martillar al servidor: como máximo un intento cada 3 s
+            let mut last = self.last_try.lock().unwrap_or_else(|e| e.into_inner());
+            if last.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(3)) {
+                return Err(Error::op("Sin conexión con la base de datos; se reintentará en unos segundos", 503));
+            }
+            *last = Some(std::time::Instant::now());
+            match crate::open_db(&self.url, true) {
+                Ok(db) => {
+                    tracing::info!("conectado a la base de datos");
+                    *guard = Some(db);
+                }
+                Err(e) => {
+                    tracing::warn!("sin conexión con la base: {e}");
+                    return Err(Error::op("Sin conexión con la base de datos; se reintentará en unos segundos", 503));
+                }
+            }
+        }
+        let db = guard.as_mut().expect("conectada");
+        let r = f(db);
+        if let Err(Error::Db(m)) = &r {
+            if db.is_closed() {
+                *guard = None;
+                return Err(Error::op(format!("Se perdió la conexión con la base de datos: {m}"), 503));
+            }
+        }
+        r
+    }
 }
 
 pub type St = Arc<AppState>;
@@ -74,10 +133,11 @@ where
     let st = st.clone();
     let token = token_of(h);
     tokio::task::spawn_blocking(move || {
-        let mut db = st.db.lock().unwrap_or_else(|e| e.into_inner());
-        db.tx(|db| {
-            let u = auth(db, &token)?;
-            f(db, &u)
+        st.with(|db| {
+            db.tx(|db| {
+                let u = auth(db, &token)?;
+                f(db, &u)
+            })
         })
     })
     .await
@@ -92,10 +152,7 @@ where
     F: FnOnce(&mut Db) -> R<Value> + Send + 'static,
 {
     let st = st.clone();
-    tokio::task::spawn_blocking(move || {
-        let mut db = st.db.lock().unwrap_or_else(|e| e.into_inner());
-        db.tx(f)
-    })
+    tokio::task::spawn_blocking(move || st.with(|db| db.tx(f)))
     .await
     .map_err(|e| ApiErr(500, e.to_string()))?
     .map(Json)
@@ -209,7 +266,7 @@ fn ids_owner(db: &mut Db, u: &User, ids: &[i64], user_id: Option<i64>) -> R<i64>
 // ---------------------------------------------------------------- router
 pub fn router(state: St, static_dir: Option<PathBuf>) -> Router {
     let api = Router::new()
-        .route("/api/health", get(|| async { Json(json!({"ok": true, "app": "Next Time", "version": env!("CARGO_PKG_VERSION")})) }))
+        .route("/api/health", get(health))
         // login
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
@@ -220,7 +277,6 @@ pub fn router(state: St, static_dir: Option<PathBuf>) -> Router {
         .route("/api/agent/events", post(agent_events))
         .route("/api/agent/idle", post(agent_idle))
         // catálogos
-        .route("/api/demo/users", get(demo_users))
         .route("/api/processes", get(|| async { Json(json!(C::PROCESSES)) }))
         .route("/api/clients", get(clients).post(create_client))
         .route("/api/clients/{id}", put(update_client))
@@ -284,6 +340,11 @@ pub async fn serve(state: St, addr: &str, static_dir: Option<PathBuf>) -> anyhow
 }
 
 // ---------------------------------------------------------------- handlers
+async fn health(State(st): State<St>) -> Json<Value> {
+    let connected = tokio::task::spawn_blocking(move || st.with(|_| Ok(())).is_ok()).await.unwrap_or(false);
+    Json(json!({"ok": true, "app": "Next Time", "version": env!("CARGO_PKG_VERSION"), "database": connected}))
+}
+
 async fn login(State(st): State<St>, Json(b): Json<LoginIn>) -> Res {
     run_public(&st, move |db| S::login(db, &b.email, &b.password)).await
 }
@@ -329,16 +390,6 @@ async fn agent_events(State(st): State<St>, h: HeaderMap, Json(b): Json<EventBat
 
 async fn agent_idle(State(st): State<St>, h: HeaderMap, Json(b): Json<IdleIn>) -> Res {
     run(&st, &h, move |db, u| S::agent_idle(db, u, &b)).await
-}
-
-async fn demo_users(State(st): State<St>) -> Res {
-    run_public(&st, |db| {
-        Ok(json!(store::load_users(db, true)?
-            .iter()
-            .map(|u| json!({"id": u.id, "username": u.username, "name": u.name, "role": u.role, "email": u.email}))
-            .collect::<Vec<_>>()))
-    })
-    .await
 }
 
 async fn clients(State(st): State<St>, h: HeaderMap) -> Res {

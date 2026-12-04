@@ -56,6 +56,14 @@ pub fn system_collector() -> Box<dyn Collector> {
     }
 }
 
+/// ¿Es un programa de Aspel (COI, NOI, SAE, BANCO…)? Con ellos el agente solo lee el nombre
+/// del ejecutable y el título de la ventana: nunca rutas, argumentos, COM ni archivos de datos.
+pub fn is_aspel(process: &str) -> bool {
+    let p = process.to_lowercase();
+    let stem = p.trim_end_matches(".exe");
+    p.starts_with("aspel") || ["coi", "noi", "sae", "banco", "prod", "caja", "fact", "adm"].contains(&stem)
+}
+
 /// Ruta del archivo abierto a partir de los argumentos del proceso (visores PDF, Bloc de
 /// notas, etc.): el primer argumento que sea un archivo existente y cuyo nombre aparezca en el título.
 pub fn path_from_args(args: &[String], title: &str, exists: impl Fn(&str) -> bool) -> String {
@@ -87,6 +95,16 @@ pub fn process_args(pid: u32) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn aspel_family() {
+        for p in ["COI.exe", "NOI.EXE", "sae.exe", "AspelBanco.exe", "PROD.exe"] {
+            assert!(is_aspel(p), "{p}");
+        }
+        for p in ["EXCEL.EXE", "chrome.exe", "explorer.exe", "Coincidir.exe"] {
+            assert!(!is_aspel(p), "{p}");
+        }
+    }
+
     #[test]
     fn path_from_command_line() {
         let args: Vec<String> = ["AcroRd32.exe", "/A", r"Z:\Despacho\Clientes\RENACIDO\Recibos_Sem47.pdf"].iter().map(|s| s.to_string()).collect();
