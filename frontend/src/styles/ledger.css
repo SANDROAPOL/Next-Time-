@@ -2299,3 +2299,43 @@ body {
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------- botón para plegar el índice */
+/* el índice no tiene margen derecho (la pestaña activa sale hacia la hoja): el botón lo necesita */
+.sidebar .sidebar-brand {
+  padding-right: 14px;
+}
+.sidebar .sidebar-collapse {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border-color: rgba(255, 255, 255, 0.14);
+  background: transparent;
+  color: var(--rail-muted);
+}
+.sidebar .sidebar-collapse:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+}
+/* plegado: logo y botón uno debajo del otro, centrados en el riel */
+.sidebar--collapsed .sidebar-brand {
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 8px 14px 0;
+}
+.sidebar--collapsed .sidebar-collapse {
+  position: static;
+  width: 30px;
+  height: 30px;
+  transform: rotate(180deg);
+}
+.sidebar--collapsed .sidebar-collapse:hover {
+  transform: rotate(180deg);
+}
+.sidebar .sidebar-brand {
+  gap: 9px;
+}
+.sidebar .brand-copy strong {
+  white-space: nowrap;
+}
