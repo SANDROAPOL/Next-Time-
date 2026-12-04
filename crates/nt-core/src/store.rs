@@ -358,7 +358,7 @@ impl User {
     /// Datos públicos (sin token ni contraseña).
     pub fn public_json(&self) -> Json {
         json!({"id": self.id, "username": self.username, "name": self.name, "role": self.role,
-               "email": self.email, "hourly_cost": self.hourly_cost})
+               "email": self.email, "hourly_cost": self.hourly_cost, "active": self.active})
     }
 }
 

@@ -1096,6 +1096,159 @@ pub fn set_password(db: &mut Db, user_id: i64, new_password: &str) -> R<()> {
     Ok(())
 }
 
+// ================================================================ equipo: alta, edición y baja
+pub const ROLES: [&str; 3] = ["contador", "coordinador", "admin"];
+
+#[derive(Debug, Deserialize, Default)]
+pub struct UserIn {
+    pub name: String,
+    pub email: String,
+    pub role: String,
+    pub password: String,
+    #[serde(default)]
+    pub hourly_cost: f64,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct UserPatch {
+    pub name: Option<String>,
+    pub email: Option<String>,
+    pub role: Option<String>,
+    pub hourly_cost: Option<f64>,
+    pub active: Option<bool>,
+    pub password: Option<String>,
+}
+
+fn check_role(role: &str) -> R<()> {
+    if ROLES.contains(&role) {
+        Ok(())
+    } else {
+        Err(Error::op("Rol no válido: contador, coordinador o admin", 422))
+    }
+}
+
+fn check_email(db: &mut Db, email: &str, except: Option<i64>) -> R<String> {
+    let e = email.trim().to_lowercase();
+    let valid = e.len() >= 5 && !e.contains(' ') && e.split('@').count() == 2 && e.split('@').all(|x| !x.is_empty());
+    if !valid {
+        return Err(Error::op("Escribe un correo válido, por ejemplo nombre@despacho.mx", 422));
+    }
+    if let Some(r) = db.one("SELECT id FROM users WHERE lower(email) = ?", p![&e])? {
+        if Some(r.i("id")) != except {
+            return Err(Error::op("Ese correo ya pertenece a otra persona del equipo", 409));
+        }
+    }
+    Ok(e)
+}
+
+fn active_admins(db: &mut Db) -> R<i64> {
+    Ok(db
+        .one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin' AND active = 1", p![])?
+        .map(|r| r.i("n"))
+        .unwrap_or(0))
+}
+
+fn only_admin(actor: &User) -> R<()> {
+    if actor.role != "admin" {
+        return Err(Error::op("Solo un administrador puede gestionar al equipo", 403));
+    }
+    Ok(())
+}
+
+/// Da de alta a una persona del equipo (solo admin).
+pub fn create_user(db: &mut Db, actor: &User, b: &UserIn) -> R<Json> {
+    only_admin(actor)?;
+    let name = b.name.trim();
+    if name.chars().count() < 2 {
+        return Err(Error::op("Escribe el nombre de la persona", 422));
+    }
+    check_role(&b.role)?;
+    let email = check_email(db, &b.email, None)?;
+    if b.password.chars().count() < 8 {
+        return Err(Error::op("La contraseña debe tener al menos 8 caracteres", 422));
+    }
+    if b.hourly_cost < 0.0 {
+        return Err(Error::op("El costo por hora no puede ser negativo", 422));
+    }
+    // usuario único a partir del correo
+    let base: String = email
+        .split('@')
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '_')
+        .collect();
+    let base = if base.is_empty() { "usuario".to_string() } else { base };
+    let mut username = base.clone();
+    let mut n = 2;
+    while db.one("SELECT id FROM users WHERE username = ?", p![&username])?.is_some() {
+        username = format!("{base}{n}");
+        n += 1;
+    }
+    db.exec(
+        "INSERT INTO users(username, name, role, token, hourly_cost, active, email, password_hash)
+         VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
+        p![&username, name, &b.role, new_token(), b.hourly_cost, &email, store::hash_password(&b.password)],
+    )?;
+    let id = db.one("SELECT id FROM users WHERE username = ?", p![&username])?.map(|r| r.i("id")).unwrap_or(0);
+    store::audit(db, actor.id, "create_user", json!({"user_id": id, "role": b.role, "email": email}))?;
+    Ok(store::get_user_by_id(db, id)?.map(|u| u.public_json()).unwrap_or_else(|| json!({"id": id})))
+}
+
+/// Cambia datos, rol, costo, contraseña o activa/da de baja (solo admin). Siempre queda al
+/// menos un administrador activo y nadie se da de baja a sí mismo.
+pub fn update_user(db: &mut Db, actor: &User, id: i64, b: &UserPatch) -> R<Json> {
+    only_admin(actor)?;
+    let target = store::get_user_by_id(db, id)?.ok_or_else(|| Error::op("No existe esa persona", 404))?;
+    if let Some(name) = &b.name {
+        if name.trim().chars().count() < 2 {
+            return Err(Error::op("Escribe el nombre de la persona", 422));
+        }
+        db.exec("UPDATE users SET name = ? WHERE id = ?", p![name.trim(), id])?;
+    }
+    if let Some(email) = &b.email {
+        let e = check_email(db, email, Some(id))?;
+        db.exec("UPDATE users SET email = ? WHERE id = ?", p![&e, id])?;
+    }
+    if let Some(cost) = b.hourly_cost {
+        if cost < 0.0 {
+            return Err(Error::op("El costo por hora no puede ser negativo", 422));
+        }
+        db.exec("UPDATE users SET hourly_cost = ? WHERE id = ?", p![cost, id])?;
+    }
+    let was_admin = target.role == "admin" && target.active;
+    if let Some(role) = &b.role {
+        check_role(role)?;
+        if was_admin && role != "admin" && active_admins(db)? <= 1 {
+            return Err(Error::op("Debe quedar al menos un administrador activo", 409));
+        }
+        db.exec("UPDATE users SET role = ? WHERE id = ?", p![role, id])?;
+    }
+    if let Some(active) = b.active {
+        if !active {
+            if id == actor.id {
+                return Err(Error::op("No puedes darte de baja a ti mismo", 409));
+            }
+            let still_admin = db.one("SELECT role FROM users WHERE id = ?", p![id])?.map(|r| r.s("role")) == Some("admin".into());
+            if still_admin && was_admin && active_admins(db)? <= 1 {
+                return Err(Error::op("Debe quedar al menos un administrador activo", 409));
+            }
+            db.exec("DELETE FROM sessions WHERE user_id = ?", p![id])?;
+        }
+        db.exec("UPDATE users SET active = ? WHERE id = ?", p![if active { 1i64 } else { 0i64 }, id])?;
+    }
+    if let Some(pw) = &b.password {
+        set_password(db, id, pw)?;
+    }
+    store::audit(
+        db,
+        actor.id,
+        "update_user",
+        json!({"user_id": id, "role": b.role, "active": b.active, "password": b.password.is_some()}),
+    )?;
+    Ok(store::get_user_by_id(db, id)?.map(|u| u.public_json()).unwrap_or_else(|| json!({"id": id})))
+}
+
 // ================================================================ reuniones (temporizador)
 pub fn running_meeting(db: &mut Db, user_id: i64) -> R<Option<Json>> {
     Ok(db

@@ -1,8 +1,9 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronDown, Lock, ShieldAlert, Users } from 'lucide-react'
+import { ChevronDown, Lock, Pencil, RotateCcw, ShieldAlert, UserMinus, UserPlus, Users } from 'lucide-react'
 import { DayRibbon } from '../components/ledger/DayRibbon'
 import { CountUp } from '../components/motion/CountUp'
+import { MemberForm } from '../components/team/MemberForm'
 import { ToolChip, ToolChips, isSystemTool } from '../components/ToolIcon'
 import { EmptyState } from '../components/ui/EmptyState'
 import { GlassButton } from '../components/ui/GlassButton'
@@ -10,15 +11,19 @@ import { GlassInput } from '../components/ui/GlassInput'
 import { GlassModal } from '../components/ui/GlassModal'
 import { SkeletonLoader } from '../components/ui/SkeletonLoader'
 import {
+  createUser,
+  deactivateUser,
   fetchClients,
   fetchProcesses,
   fetchTeamDay,
   fetchTeamUserDay,
+  fetchUsers,
   patchBlock,
+  updateUser,
 } from '../services/timetrackerApi'
 import { useSessionStore } from '../store/sessionStore'
 import { useToastStore } from '../store/toastStore'
-import type { Client, DaySummaryResponse, TeamDayMember, TimeBlock } from '../types/api'
+import type { Client, DaySummaryResponse, TeamDayMember, TeamUser, TimeBlock, UserInput, UserPatch } from '../types/api'
 import { formatClockHM, formatHM, todayIso, yesterdayIso } from '../utils/formatTime'
 import { inkFor } from '../utils/ledgerColors'
 
@@ -73,6 +78,10 @@ export function TeamAuditPage() {
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
 
+  const [people, setPeople] = useState<TeamUser[]>([])
+  const [form, setForm] = useState<{ user: TeamUser | null } | null>(null)
+  const [leaving, setLeaving] = useState<TeamUser | null>(null)
+
   const [editBlock, setEditBlock] = useState<TimeBlock | null>(null)
   const [editHours, setEditHours] = useState('0')
   const [editMinutes, setEditMinutes] = useState('0')
@@ -116,11 +125,12 @@ export function TeamAuditPage() {
         })
       }
       setWeek(w)
+      setPeople(await fetchUsers(role === 'admin').catch(() => [] as TeamUser[]))
       await loadDetails(teamRes, selectedDay)
     } finally {
       setLoading(false)
     }
-  }, [canAccessAudit, loadDetails, selectedDay, token, weekDays])
+  }, [canAccessAudit, loadDetails, role, selectedDay, token, weekDays])
 
   useEffect(() => {
     if (initialized) void loadTeam()
@@ -142,6 +152,28 @@ export function TeamAuditPage() {
       setBusy(false)
     }
   }
+
+  const saveMember = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true)
+    try {
+      await fn()
+      addToast({ kind: 'success', title: ok })
+      setForm(null)
+      setLeaving(null)
+      await loadTeam()
+    } catch {
+      // el error ya se mostró como aviso
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onCreate = (input: UserInput) =>
+    void saveMember(() => createUser(input), `${input.name} se agregó al equipo`)
+  const onUpdate = (id: number, patch: UserPatch) =>
+    Object.keys(patch).length === 0
+      ? setForm(null)
+      : void saveMember(() => updateUser(id, patch), 'Cambios guardados')
 
   const submitAdminTime = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -209,6 +241,11 @@ export function TeamAuditPage() {
             El día de cada persona se ve cuando cierra su corte, nunca en tiempo real.
           </span>
         </div>
+        {role === 'admin' && (
+          <GlassButton icon={<UserPlus aria-hidden="true" size={16} />} onClick={() => setForm({ user: null })} variant="primary">
+            Agregar persona
+          </GlassButton>
+        )}
       </div>
 
       <dl className="ledger-sums">
@@ -237,6 +274,14 @@ export function TeamAuditPage() {
           {members.map((m, i) => (
             <MemberCard
               index={i}
+              onDeactivate={
+                role === 'admin' && m.user_id !== currentUser?.id
+                  ? () => setLeaving(people.find((p) => p.id === m.user_id) ?? null)
+                  : undefined
+              }
+              onEditPerson={
+                role === 'admin' ? () => setForm({ user: people.find((p) => p.id === m.user_id) ?? null }) : undefined
+              }
               busy={busy}
               canEdit={role === 'admin' && Boolean(details[m.user_id]?.can_edit)}
               clients={clients}
@@ -262,6 +307,67 @@ export function TeamAuditPage() {
           ))}
         </div>
       )}
+
+      {role === 'admin' && people.some((p) => p.active === false) && (
+        <section className="former-team">
+          <h3>Dados de baja</h3>
+          <p>No entran a Next Time ni aparecen en el equipo; sus horas pasadas se conservan.</p>
+          <ul>
+            {people
+              .filter((p) => p.active === false)
+              .map((p) => (
+                <li key={p.id}>
+                  <span className="kardex-avatar kardex-avatar--sm">{initials(p.name)}</span>
+                  <span className="former-who">
+                    <strong>{p.name}</strong>
+                    <small>
+                      {ROLE_LABEL[p.role] || p.role} · {p.email}
+                    </small>
+                  </span>
+                  <GlassButton
+                    disabled={busy}
+                    icon={<RotateCcw aria-hidden="true" size={14} />}
+                    onClick={() => void saveMember(() => updateUser(p.id, { active: true }), `${p.name} volvió al equipo`)}
+                    size="sm"
+                  >
+                    Reactivar
+                  </GlassButton>
+                </li>
+              ))}
+          </ul>
+        </section>
+      )}
+
+      <MemberForm
+        busy={busy}
+        onClose={() => setForm(null)}
+        onCreate={onCreate}
+        onUpdate={onUpdate}
+        open={form !== null}
+        user={form?.user ?? null}
+      />
+
+      <GlassModal onClose={() => setLeaving(null)} open={leaving !== null} size="sm" title={`Dar de baja a ${leaving?.name ?? ''}`}>
+        <div className="modal-form">
+          <p className="modal-lead">
+            {leaving?.name} ya no podrá entrar a Next Time y su agente dejará de registrar. Sus horas y cortes anteriores
+            se conservan para reportes y rentabilidad. Puedes reactivarla cuando quieras.
+          </p>
+          <div className="modal-actions">
+            <GlassButton onClick={() => setLeaving(null)}>Cancelar</GlassButton>
+            <GlassButton
+              icon={<UserMinus aria-hidden="true" size={15} />}
+              loading={busy}
+              onClick={() =>
+                leaving && void saveMember(() => deactivateUser(leaving.id), `${leaving.name} se dio de baja`)
+              }
+              variant="danger"
+            >
+              Dar de baja a {leaving?.name?.split(' ')[0]}
+            </GlassButton>
+          </div>
+        </div>
+      </GlassModal>
 
       <GlassModal onClose={() => setEditBlock(null)} open={Boolean(editBlock)} title="Corregir duración">
         <form className="modal-form" onSubmit={(e) => void submitAdminTime(e)}>
@@ -291,6 +397,8 @@ export function TeamAuditPage() {
 
 interface CardProps {
   index: number
+  onEditPerson?: () => void
+  onDeactivate?: () => void
   m: TeamDayMember
   detail?: DaySummaryResponse
   week: (number | null)[]
@@ -310,6 +418,8 @@ interface CardProps {
 /** Ficha de kárdex de una persona: cerrada muestra lo esencial; abierta, todo su día. */
 function MemberCard({
   index,
+  onEditPerson,
+  onDeactivate,
   m,
   detail,
   week,
@@ -433,6 +543,23 @@ function MemberCard({
             ))}
           </div>
         </>
+      )}
+
+      {(onEditPerson || onDeactivate) && (
+        <div className="kardex-actions">
+          {onEditPerson && (
+            <button className="kardex-action" onClick={onEditPerson} type="button">
+              <Pencil aria-hidden="true" size={14} />
+              Editar
+            </button>
+          )}
+          {onDeactivate && (
+            <button className="kardex-action kardex-action--danger" onClick={onDeactivate} type="button">
+              <UserMinus aria-hidden="true" size={14} />
+              Dar de baja
+            </button>
+          )}
+        </div>
       )}
 
       <AnimatePresence initial={false}>

@@ -282,8 +282,9 @@ pub fn router(state: St, static_dir: Option<PathBuf>) -> Router {
         .route("/api/clients/{id}", put(update_client))
         .route("/api/settings", get(settings).put(put_settings))
         .route("/api/learned-rules", get(learned_rules))
-        .route("/api/users", get(users))
+        .route("/api/users", get(users).post(create_user))
         .route("/api/users/{id}/cost", put(set_cost))
+        .route("/api/users/{id}", patch(update_user).delete(deactivate_user))
         // bandeja, Corte de Día y roles
         .route("/api/day", get(day_summary))
         .route("/api/cuts/pending", get(pending_cuts))
@@ -428,12 +429,32 @@ async fn learned_rules(State(st): State<St>, h: HeaderMap) -> Res {
     run(&st, &h, |db, _| to_json(store::learned_rules_json(db)?)).await
 }
 
-async fn users(State(st): State<St>, h: HeaderMap) -> Res {
-    run(&st, &h, |db, u| {
+#[derive(Deserialize)]
+struct UsersQ {
+    all: Option<u8>,
+}
+
+async fn users(State(st): State<St>, h: HeaderMap, Query(q): Query<UsersQ>) -> Res {
+    run(&st, &h, move |db, u| {
         require(u, false)?;
-        Ok(json!(store::load_users(db, true)?.iter().map(User::public_json).collect::<Vec<_>>()))
+        // el admin puede ver también a quienes dio de baja
+        let only_active = !(q.all == Some(1) && u.is_admin());
+        Ok(json!(store::load_users(db, only_active)?.iter().map(User::public_json).collect::<Vec<_>>()))
     })
     .await
+}
+
+async fn create_user(State(st): State<St>, h: HeaderMap, Json(b): Json<S::UserIn>) -> Res {
+    run(&st, &h, move |db, u| S::create_user(db, u, &b)).await
+}
+
+async fn update_user(State(st): State<St>, h: HeaderMap, Path(id): Path<i64>, Json(b): Json<S::UserPatch>) -> Res {
+    run(&st, &h, move |db, u| S::update_user(db, u, id, &b)).await
+}
+
+/// "Borrar" a alguien es darlo de baja: su historial de horas se conserva.
+async fn deactivate_user(State(st): State<St>, h: HeaderMap, Path(id): Path<i64>) -> Res {
+    run(&st, &h, move |db, u| S::update_user(db, u, id, &S::UserPatch { active: Some(false), ..Default::default() })).await
 }
 
 async fn set_cost(State(st): State<St>, h: HeaderMap, Path(id): Path<i64>, Json(b): Json<CostIn>) -> Res {

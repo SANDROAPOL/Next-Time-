@@ -52,6 +52,25 @@ export interface TeamUser {
   role: UserRole
   email?: string | null
   hourly_cost: number
+  username?: string
+  active?: boolean
+}
+
+export interface UserInput {
+  name: string
+  email: string
+  role: UserRole
+  password: string
+  hourly_cost: number
+}
+
+export interface UserPatch {
+  name?: string
+  email?: string
+  role?: UserRole
+  hourly_cost?: number
+  active?: boolean
+  password?: string
 }
 
 export interface Client {

@@ -12,10 +12,26 @@ import type {
   PendingCutsResponse,
   ReportRow,
   TeamDayMember,
+  UserInput,
+  UserPatch,
 } from '../types/api'
 
-export function fetchUsers(): Promise<TeamUser[]> {
-  return apiRequest<TeamUser[]>('/users')
+/** Equipo activo; con `all` (solo admin) incluye a quienes se dieron de baja. */
+export function fetchUsers(all = false): Promise<TeamUser[]> {
+  return apiRequest<TeamUser[]>(all ? '/users?all=1' : '/users')
+}
+
+export function createUser(input: UserInput): Promise<TeamUser> {
+  return apiRequest<TeamUser>('/users', { method: 'POST', body: JSON.stringify(input) })
+}
+
+export function updateUser(id: number, patch: UserPatch): Promise<TeamUser> {
+  return apiRequest<TeamUser>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+}
+
+/** Dar de baja: ya no entra ni aparece en el equipo; su historial se conserva. */
+export function deactivateUser(id: number): Promise<TeamUser> {
+  return apiRequest<TeamUser>(`/users/${id}`, { method: 'DELETE' })
 }
 
 export function updateUserCost(userId: number, hourlyCost: number): Promise<{ ok: boolean }> {

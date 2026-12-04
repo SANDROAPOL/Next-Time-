@@ -517,3 +517,50 @@ fn day_timeline_joins_consecutive_events_of_the_same_block() {
     assert!(t[0]["end"].as_str().unwrap().contains("T09:33"));
     assert_ne!(t[0]["block_id"], t[1]["block_id"]);
 }
+
+#[test]
+fn team_crud_rules() {
+    let mut db = fresh_db();
+    let admin = u(&mut db, ADMIN);
+    let ana = u(&mut db, ANA);
+    let nuevo = S::UserIn {
+        name: "Lucía Pérez".into(),
+        email: "  Lucia@Despacho.MX ".into(),
+        role: "contador".into(),
+        password: "Segura2026!".into(),
+        hourly_cost: 190.0,
+    };
+    // solo el admin da de alta
+    assert_eq!(S::create_user(&mut db, &ana, &nuevo).unwrap_err().status(), 403);
+    let lucia = S::create_user(&mut db, &admin, &nuevo).unwrap();
+    let lid = lucia["id"].as_i64().unwrap();
+    assert_eq!(lucia["email"], "lucia@despacho.mx");
+    assert_eq!(lucia["username"], "lucia");
+    // entra con su contraseña
+    assert!(S::login(&mut db, "lucia@despacho.mx", "Segura2026!").is_ok());
+    // correo repetido, rol inválido y contraseña corta
+    assert_eq!(S::create_user(&mut db, &admin, &nuevo).unwrap_err().status(), 409);
+    let bad = S::UserIn { email: "otra@despacho.mx".into(), role: "jefe".into(), ..S::UserIn { password: "12345678".into(), name: "X Y".into(), ..Default::default() } };
+    assert_eq!(S::create_user(&mut db, &admin, &bad).unwrap_err().status(), 422);
+
+    // edición: rol y costo
+    let p = S::UserPatch { role: Some("coordinador".into()), hourly_cost: Some(250.0), ..Default::default() };
+    let r = S::update_user(&mut db, &admin, lid, &p).unwrap();
+    assert_eq!((r["role"].as_str(), r["hourly_cost"].as_f64()), (Some("coordinador"), Some(250.0)));
+
+    // siempre queda un admin activo y nadie se da de baja a sí mismo
+    let demote = S::UserPatch { role: Some("contador".into()), ..Default::default() };
+    assert_eq!(S::update_user(&mut db, &admin, ADMIN, &demote).unwrap_err().status(), 409);
+    let me_out = S::UserPatch { active: Some(false), ..Default::default() };
+    assert_eq!(S::update_user(&mut db, &admin, ADMIN, &me_out).unwrap_err().status(), 409);
+
+    // baja: ya no entra y no aparece en el equipo, pero su historial se queda
+    S::update_user(&mut db, &admin, lid, &me_out).unwrap();
+    assert!(S::login(&mut db, "lucia@despacho.mx", "Segura2026!").is_err());
+    assert!(store::load_users(&mut db, true).unwrap().iter().all(|x| x.id != lid));
+    assert!(store::load_users(&mut db, false).unwrap().iter().any(|x| x.id == lid));
+    // y se puede reactivar con contraseña nueva
+    let back = S::UserPatch { active: Some(true), password: Some("OtraClave99".into()), ..Default::default() };
+    S::update_user(&mut db, &admin, lid, &back).unwrap();
+    assert!(S::login(&mut db, "lucia@despacho.mx", "OtraClave99").is_ok());
+}

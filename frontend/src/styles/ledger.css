@@ -1872,3 +1872,202 @@ body {
 .site-more:hover {
   text-decoration: underline;
 }
+
+/* ---------------------------------------------------------------- equipo: alta, edición y baja */
+.ledger-controls {
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.kardex-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.kardex-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.kardex-action:hover {
+  background: var(--green-soft);
+  color: var(--ink);
+}
+
+.kardex-action--danger:hover {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.kardex-avatar--sm {
+  width: 36px;
+  height: 36px;
+  background: var(--rule-strong);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.former-team {
+  padding-top: 24px;
+  border-top: 1.5px dashed var(--rule-strong);
+}
+
+.former-team h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.former-team p {
+  margin: 4px 0 14px;
+  color: var(--muted);
+}
+
+.former-team ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.former-team li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.former-who {
+  display: grid;
+  min-width: 0;
+}
+
+.former-who small {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-form {
+  gap: 20px;
+}
+
+.member-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.role-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.role-picker legend {
+  margin-bottom: 8px;
+}
+
+.role-option {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--rule-strong);
+  border-radius: 12px;
+  background: var(--sheet);
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.role-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.role-option small {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.role-option:hover {
+  border-color: var(--ink);
+}
+
+.role-option.is-on {
+  border-color: var(--green);
+  background: var(--green-soft);
+  box-shadow: inset 3px 0 0 var(--marker);
+}
+
+.role-option:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.password-row {
+  display: flex;
+  gap: 8px;
+}
+
+.password-row .glass-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.password-row .glass-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .member-form-row,
+  .role-picker {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* nombre completo en la ficha (hasta 2 líneas) en lugar de cortarlo */
+.kardex-id strong {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.kardex-grid {
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+}
+
+.member-form-row--wide-last {
+  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
+}
