@@ -80,7 +80,6 @@ export function SettingsPage() {
     <section className="page-stack">
       <header className="page-intro">
         <div>
-          <p className="eyebrow">PARÁMETROS Y ETAPA 2</p>
           <h2>Ajustes y reglas aprendidas</h2>
           <p className="page-description">
             Umbrales del motor heurístico, tiempos muertos y memoria automática de reasignaciones.

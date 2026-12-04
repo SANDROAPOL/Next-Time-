@@ -11,10 +11,11 @@ interface ThemeState {
 export const useThemeStore = create<ThemeState>()(
   persist(
     (set) => ({
-      theme: 'dark',
+      // papel claro por defecto; "tinta" es el modo oscuro
+      theme: 'light',
       toggleTheme: () =>
         set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' })),
     }),
-    { name: 'time-tracker-theme' },
+    { name: 'nt-theme-libro' },
   ),
 )

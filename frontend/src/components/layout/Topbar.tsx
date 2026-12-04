@@ -6,7 +6,7 @@ import { MeetingButton } from '../MeetingButton'
 import { ThemeToggle } from './ThemeToggle'
 
 const pageTitles: Record<string, string> = {
-  '/': 'Mi Día',
+  '/': 'Mi día',
   '/sites': 'Páginas y apps',
   '/history': 'Equipo',
   '/projects': 'Clientes',

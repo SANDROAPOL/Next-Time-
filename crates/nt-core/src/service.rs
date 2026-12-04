@@ -461,8 +461,22 @@ pub fn day_cut_status(db: &mut Db, user_id: i64, day: &str) -> R<Json> {
         "pending": sum_secs(live.iter().copied().filter(|b| b["status"] == "pending")),
         "unclassified": sum_secs(live.iter().copied().filter(|b| b["client_id"].is_null())),
     });
+    // cinta del día: tramos reales de actividad en orden, unidos cuando son seguidos y del mismo bloque
+    let mut timeline: Vec<Json> = Vec::new();
+    for e in db.query("SELECT block_id, start_ts, end_ts FROM events WHERE user_id = ? AND day = ? ORDER BY start_ts", p![user_id, day])? {
+        let bid = e.oi("block_id").filter(|b| *b != 0);
+        let (start, end) = (e.s("start_ts"), e.s("end_ts"));
+        if let Some(last) = timeline.last_mut() {
+            let gap = crate::time::seconds_between(last["end"].as_str().unwrap_or_default(), &start);
+            if last["block_id"] == json!(bid) && gap.abs() <= 5 {
+                last["end"] = json!(end);
+                continue;
+            }
+        }
+        timeline.push(json!({ "block_id": bid, "start": start, "end": end }));
+    }
     Ok(json!({
-        "user_id": user_id, "day": day, "blocks": blocks, "dead_times": dead, "idle": dead,
+        "user_id": user_id, "day": day, "blocks": blocks, "dead_times": dead, "idle": dead, "timeline": timeline,
         "unclassified": unclassified, "closed": closed, "auto_closed": auto, "closure": closure,
         "can_close": (!closed || auto) && reasons.is_empty(), "blocking_reasons": reasons, "totals": totals,
     }))

@@ -1,5 +1,6 @@
 import { AlertTriangle, ExternalLink, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { inkFor } from '../utils/ledgerColors'
 import { BrandMark } from '../components/brand/BrandMark'
 import { MeetingButton } from '../components/MeetingButton'
 import { fetchDay } from '../services/timetrackerApi'
@@ -46,14 +47,15 @@ export function PanelPage() {
   const totals = day?.totals
   const pendingDead = day?.dead_times.length ?? 0
   // tiempo de hoy por cliente (sumando todos sus procesos)
-  const byClient = new Map<string, number>()
+  const byClient = new Map<string, { seconds: number; id: number | null }>()
   for (const b of day?.blocks ?? []) {
     if (b.status === 'discarded') continue
     const k = b.client_name || 'Sin cliente'
-    byClient.set(k, (byClient.get(k) || 0) + b.total_seconds)
+    const cur = byClient.get(k)
+    byClient.set(k, { seconds: (cur?.seconds || 0) + b.total_seconds, id: b.client_id })
   }
   const top = Array.from(byClient.entries())
-    .map(([name, seconds]) => ({ name, seconds }))
+    .map(([name, v]) => ({ name, seconds: v.seconds, id: v.id }))
     .sort((a, b) => b.seconds - a.seconds)
     .slice(0, 4)
   const max = Math.max(1, ...top.map((b) => b.seconds))
@@ -101,7 +103,7 @@ export function PanelPage() {
                 <small>{formatHM(b.seconds)}</small>
               </div>
               <div className="site-bar">
-                <span style={{ width: `${(b.seconds / max) * 100}%` }} />
+                <span style={{ width: `${(b.seconds / max) * 100}%`, background: inkFor(b.id) }} />
               </div>
             </li>
           ))}

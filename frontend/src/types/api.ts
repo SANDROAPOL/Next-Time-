@@ -145,12 +145,20 @@ export interface DayClosure {
   notes: string
 }
 
+/** Tramo real de actividad en la cinta del día. */
+export interface TimelineSpan {
+  block_id: number | null
+  start: string
+  end: string
+}
+
 export interface DaySummaryResponse {
   user_id: number
   day: string
   blocks: TimeBlock[]
   dead_times: IdlePeriod[]
   idle: IdlePeriod[]
+  timeline?: TimelineSpan[]
   unclassified: TimeBlock[]
   closed: boolean
   /** El día se cerró solo a las 23:59 y el usuario aún debe completarlo. */

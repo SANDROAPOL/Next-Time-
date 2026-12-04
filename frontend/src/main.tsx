@@ -5,6 +5,8 @@ import { HashRouter } from 'react-router-dom'
 import App from './App'
 import './styles/global.css'
 import './styles/next-time.css'
+import '@fontsource-variable/archivo/wdth.css'
+import './styles/ledger.css'
 
 import { initRuntime, isLiteMode } from './services/runtime'
 

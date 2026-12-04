@@ -1,0 +1,830 @@
+/* ==========================================================================
+   Next Time — "Libro mayor"
+   La app se ve como la hoja de un libro contable: papel con renglones, margen rojo, tinta
+   verde, totales con doble subrayado y el amarillo del marcatextos para lo que falta.
+   Se carga al final: redefine los colores y componentes de las hojas anteriores.
+   ========================================================================== */
+
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --paper: #f4f6f1;
+  --sheet: #ffffff;
+  --rule: #d3ddd1;
+  --rule-strong: #b6c5b4;
+  --ink: #17221b;
+  --muted: #5e6b62;
+  --green: #1f5c45;
+  --green-strong: #164633;
+  --green-soft: rgba(31, 92, 69, 0.09);
+  --red: #b8322a;
+  --red-soft: rgba(184, 50, 42, 0.08);
+  --margin-red: #e2a9a2;
+  --marker: #ffe15a;
+  --amber: #8a5a0c;
+  --rail: #17221b;
+  --rail-ink: #dce5dd;
+  --rail-muted: #93a397;
+
+  /* nombres que usan las hojas anteriores */
+  --page-ink: var(--ink);
+  --page-muted: var(--muted);
+  --page-muted-strong: #3f4b43;
+  --glass-bg: var(--sheet);
+  --glass-bg-strong: var(--sheet);
+  --glass-border: var(--rule);
+  --glass-shadow: none;
+  --surface-fill: var(--sheet);
+  --surface-strong: var(--sheet);
+  --field-bg: var(--sheet);
+  --sidebar-bg: var(--rail);
+  --accent: var(--green);
+  --accent-strong: var(--green-strong);
+  --accent-soft: var(--green-soft);
+  --brand: var(--green);
+  --brand-strong: var(--green-strong);
+  --success: var(--green);
+  --live: var(--green);
+  --danger: var(--red);
+  --warn: var(--amber);
+  --focus-ring: var(--green);
+  --text: var(--ink);
+  --text-muted: var(--muted);
+  --border: var(--rule);
+  --chart-grid: rgba(23, 34, 27, 0.1);
+  --cyan: #2a8a8a;
+  --blue: #3e6fb0;
+  --pink: #b0507e;
+  --mesh-violet: transparent;
+  --mesh-blue: transparent;
+}
+
+/* Tinta: el mismo libro de noche */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #121a15;
+  --sheet: #18231c;
+  --rule: #26352b;
+  --rule-strong: #34473a;
+  --ink: #e4ece5;
+  --muted: #95a599;
+  --green: #6cc39d;
+  --green-strong: #8fd6b5;
+  --green-soft: rgba(108, 195, 157, 0.12);
+  --red: #ec7d70;
+  --red-soft: rgba(236, 125, 112, 0.1);
+  --margin-red: #5b2f2a;
+  --marker: #ffe15a;
+  --amber: #e9b75a;
+  --rail: #0c120e;
+  --chart-grid: rgba(228, 236, 229, 0.1);
+  /* nombres que usan las hojas anteriores */
+  --page-ink: var(--ink);
+  --page-muted: var(--muted);
+  --page-muted-strong: #c3cfc6;
+  --glass-bg: var(--sheet);
+  --glass-bg-strong: var(--sheet);
+  --glass-border: var(--rule);
+  --glass-shadow: none;
+  --surface-fill: var(--sheet);
+  --surface-strong: var(--sheet);
+  --field-bg: var(--sheet);
+  --sidebar-bg: var(--rail);
+  --accent: var(--green);
+  --accent-strong: var(--green-strong);
+  --accent-soft: var(--green-soft);
+  --brand: var(--green);
+  --brand-strong: var(--green-strong);
+  --success: var(--green);
+  --live: var(--green);
+  --danger: var(--red);
+  --warn: var(--amber);
+  --focus-ring: var(--green);
+  --text: var(--ink);
+  --text-muted: var(--muted);
+  --border: var(--rule);
+  --cyan: #2a8a8a;
+  --blue: #3e6fb0;
+  --pink: #b0507e;
+  --mesh-violet: transparent;
+  --mesh-blue: transparent;
+}
+
+/* ---------------------------------------------------------------- base */
+html,
+body,
+:root[data-theme='light'] body {
+  background: var(--paper);
+}
+
+body {
+  color: var(--ink);
+  font-family: 'Archivo Variable', 'Segoe UI', system-ui, sans-serif;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+::selection {
+  color: var(--ink);
+  background: var(--marker);
+}
+
+:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+h1,
+h2,
+h3,
+.topbar-title,
+.brand-copy strong,
+.login-brand strong {
+  font-family: 'Archivo Variable', sans-serif;
+  font-stretch: 118%;
+  letter-spacing: -0.02em;
+}
+
+/* sin vidrio, sin sombras, sin desenfoques: papel */
+.glass,
+.glass-strong,
+.glass-card,
+.glass-hover,
+.glass-hover:hover {
+  border-color: var(--rule);
+  background: var(--sheet);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transform: none;
+}
+
+.glass-card,
+.glass-card--sm,
+.glass-card--md,
+.glass-card--lg,
+.chart-card,
+.stat-card,
+.foundation-card,
+.site-card {
+  border-radius: 4px;
+}
+
+/* etiquetas en mayúsculas espaciadas: fuera */
+.eyebrow,
+.sidebar-section-label,
+.stat-label,
+.preview-phase {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.eyebrow {
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- estructura */
+.app-shell {
+  padding: 0;
+  gap: 0;
+}
+
+.main-column {
+  position: relative;
+  padding: 18px 32px 40px 56px;
+}
+
+/* margen rojo del libro */
+.main-column::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 36px;
+  width: 1.5px;
+  background: var(--margin-red);
+  pointer-events: none;
+}
+
+.topbar {
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+
+.topbar-title {
+  font-size: 15px;
+  font-weight: 600;
+  font-stretch: 100%;
+  color: var(--muted);
+}
+
+.date-pill,
+.status-pill,
+.badge-pill,
+.workspace-badge,
+.origin-badge,
+.pct-chip,
+.toggle-chip {
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+/* ---------------------------------------------------------------- índice lateral */
+.sidebar {
+  top: 0;
+  height: 100vh;
+  border: 0;
+  border-radius: 0;
+  background: var(--rail);
+  color: var(--rail-ink);
+  padding: 22px 0 14px 16px;
+}
+
+.sidebar--collapsed {
+  padding-inline: 8px 0;
+}
+
+.sidebar .brand-copy strong {
+  color: #fff;
+  font-size: 19px;
+}
+
+.sidebar-section-label {
+  color: var(--rail-muted);
+  padding-left: 8px;
+}
+
+.nav-link {
+  border-radius: 4px 0 0 4px;
+  color: #b9c6bc;
+  font-weight: 500;
+}
+
+.nav-link:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+}
+
+/* la pestaña activa es un trozo de la hoja que sale del índice */
+.nav-link--active,
+.nav-link--active:hover {
+  position: relative;
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: none;
+}
+
+.nav-link--active::before {
+  content: '';
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--marker);
+}
+
+.nav-active-dot {
+  display: none;
+}
+
+.sidebar-footer,
+.sidebar-user {
+  border-color: rgba(255, 255, 255, 0.08);
+  color: var(--rail-ink);
+}
+
+.sidebar-avatar,
+.profile-avatar {
+  border-radius: 3px;
+  background: var(--green);
+  color: #fff;
+}
+
+.sidebar .icon-button {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: var(--rail-ink);
+}
+
+/* ---------------------------------------------------------------- botones y campos */
+.glass-button {
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+  background: var(--sheet);
+  box-shadow: none;
+  color: var(--ink);
+  font-weight: 600;
+  transform: none;
+}
+
+.glass-button:hover:not(:disabled) {
+  border-color: var(--ink);
+  background: var(--sheet);
+  transform: none;
+  box-shadow: none;
+}
+
+.glass-button--primary,
+.glass-button--primary:hover:not(:disabled) {
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
+}
+
+.glass-button--primary:hover:not(:disabled) {
+  background: var(--green-strong);
+}
+
+:root[data-theme='dark'] .glass-button--primary,
+:root[data-theme='dark'] .glass-button--primary:hover:not(:disabled) {
+  color: #0c120e;
+}
+
+.glass-button--danger,
+.glass-button--danger:hover:not(:disabled) {
+  border-color: var(--red);
+  background: transparent;
+  color: var(--red);
+}
+
+.glass-button:disabled {
+  opacity: 0.45;
+}
+
+.icon-button {
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+.glass-input,
+.glass-select,
+.glass-textarea,
+.tt-select {
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+  background-color: var(--sheet);
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.glass-input:focus,
+.glass-select:focus,
+.glass-textarea:focus,
+.tt-select:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--green-soft);
+}
+
+.tt-select--warn {
+  border-color: var(--red);
+  background-color: var(--red-soft);
+}
+
+.field-label {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- tablas como renglones */
+.tt-table {
+  border-collapse: collapse;
+}
+
+.tt-table thead th {
+  border-bottom: 1.5px solid var(--ink);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.tt-table tbody td {
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
+}
+
+.tt-table tbody tr:hover td {
+  background: var(--green-soft);
+}
+
+.tt-row--discarded td {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--red);
+}
+
+.time-edit-btn strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.tool-chip {
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.state-text--ok {
+  color: var(--green);
+}
+
+/* ---------------------------------------------------------------- avisos, modales, notificaciones */
+.alert-banner,
+.offline-banner,
+.panel-alert,
+.panel-offline {
+  border: 0;
+  border-left: 4px solid var(--marker);
+  border-radius: 0 3px 3px 0;
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.alert-banner--warn,
+.offline-banner {
+  border-left-color: var(--red);
+}
+
+.offline-banner svg {
+  color: var(--red);
+}
+
+.modal-backdrop {
+  background: rgba(16, 24, 19, 0.45);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.glass-modal {
+  border: 1px solid var(--ink);
+  border-radius: 4px;
+  background: var(--sheet);
+  box-shadow: 8px 8px 0 rgba(23, 34, 27, 0.12);
+}
+
+.toast {
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  background: var(--sheet);
+  box-shadow: 4px 4px 0 rgba(23, 34, 27, 0.1);
+}
+
+.toast--success {
+  border-left: 4px solid var(--green);
+}
+
+.toast--error {
+  border-left: 4px solid var(--red);
+}
+
+/* tarjetas de números: sin íconos de colores, cifra grande y etiqueta */
+.stat-card {
+  border: 0;
+  border-top: 1.5px solid var(--ink);
+  background: transparent;
+  padding-inline: 0;
+}
+
+.stat-card-icon {
+  display: none;
+}
+
+.stat-value {
+  font-stretch: 112%;
+  font-weight: 700;
+}
+
+/* ---------------------------------------------------------------- Mi día */
+.ledger-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding-top: 10px;
+}
+
+.ledger-title {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 760;
+  font-stretch: 125%;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.ledger-date {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.ledger-total {
+  text-align: right;
+}
+
+.ledger-total small {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* el total, subrayado doble como en el libro */
+.ledger-total strong,
+.ledger-double {
+  border-bottom: 4px double var(--ink);
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+}
+
+.ledger-total strong {
+  display: inline-block;
+  padding: 0 2px 3px;
+  font-size: 44px;
+  line-height: 1;
+}
+
+.ledger-double {
+  padding: 0 2px 2px;
+  font-size: 16px;
+}
+
+.ledger-controls {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.ledger-controls .day-controls {
+  flex-wrap: wrap;
+}
+
+.ribbon {
+  margin: 4px 0 0;
+}
+
+.ribbon-track {
+  position: relative;
+  height: 46px;
+  overflow: hidden;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  background: var(--sheet);
+}
+
+.ribbon-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-shadow: inset -1px 0 0 var(--sheet);
+}
+
+/* tiempo muerto: tachado en rojo */
+.ribbon-seg--dead {
+  border-inline: 1.5px dashed var(--red);
+  background: repeating-linear-gradient(-45deg, transparent 0 5px, var(--red-soft) 5px 6px, rgba(184, 50, 42, 0.35) 6px 7px);
+}
+
+.ribbon-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--ink);
+}
+
+.ribbon-hours {
+  position: relative;
+  height: 18px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.ribbon-hours span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.ribbon-hours span:first-child {
+  transform: none;
+}
+
+.ribbon-hours span:last-child {
+  transform: translateX(-100%);
+}
+
+.ledger-sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 36px;
+  margin: 0;
+}
+
+.ledger-sums div {
+  display: grid;
+  gap: 2px;
+}
+
+.ledger-sums dt {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.ledger-sums dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.ledger-sums--alert dd {
+  color: var(--red);
+}
+
+.marker {
+  padding: 0 4px;
+  background: linear-gradient(transparent 12%, var(--marker) 12% 94%, transparent 94%);
+  color: #17221b;
+}
+
+.ledger-client {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ledger-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.ledger-sum-row td {
+  border: 0;
+  padding-top: 14px;
+  font-weight: 700;
+}
+
+.ledger-sum-row td:first-child {
+  text-align: right;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- inicio de sesión */
+.login-screen {
+  background: var(--paper);
+  background-image: linear-gradient(var(--rule) 1px, transparent 1px);
+  background-size: 100% 34px;
+}
+
+.login-glow {
+  display: none;
+}
+
+.login-card {
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: var(--sheet);
+  box-shadow: 10px 10px 0 rgba(23, 34, 27, 0.1);
+}
+
+.login-card h1 {
+  font-size: 30px;
+  font-stretch: 122%;
+}
+
+/* ---------------------------------------------------------------- panel compacto y aviso */
+.panel-shell,
+.idle-shell {
+  background: var(--paper);
+}
+
+.panel-total {
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: var(--sheet);
+  box-shadow: none;
+}
+
+.idle-option {
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.idle-option--main {
+  border-color: var(--green);
+}
+
+.meeting-button {
+  border-radius: 3px;
+  box-shadow: none;
+}
+
+.meeting-button--live {
+  border-color: var(--red);
+  color: var(--red);
+}
+
+/* ---------------------------------------------------------------- gráficas */
+.chart-card {
+  border: 0;
+  border-top: 1.5px solid var(--ink);
+  background: transparent;
+}
+
+.empty-state-icon {
+  border-radius: 4px;
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.skeleton-stack .glass-skeleton,
+.glass-skeleton {
+  border-radius: 2px;
+  background: var(--rule);
+}
+
+/* ---------------------------------------------------------------- marca y retoques */
+.brand-svg {
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.sidebar .brand-svg {
+  color: #f4f6f1;
+}
+
+.login-brand .brand-svg {
+  color: var(--green);
+}
+
+/* el título de la página ya está en cada pantalla */
+.topbar-title {
+  visibility: hidden;
+}
+
+/* el tiempo va una sola vez: 1:11, no "1:11 / 1 h 11 min" */
+.time-edit-btn small {
+  display: none;
+}
+
+/* secciones sobre la hoja, no tarjetas flotantes */
+.page-stack > .glass-card:not(.alert-banner) {
+  border: 0;
+  border-top: 1.5px solid var(--ink);
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+
+.dead-times-list {
+  gap: 0;
+}
+
+.dead-time-row {
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+
+.blocking-reasons {
+  border: 0;
+  border-left: 4px solid var(--marker);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+.section-heading h3 {
+  font-size: 17px;
+}
+
+/* tarjetas de catálogo y de apps: fichas con borde de tinta, sin sombra */
+.foundation-card,
+.site-card,
+.client-card-head,
+.cards-grid > .glass-card {
+  border-color: var(--rule-strong);
+}
+
+.panel-total span {
+  text-transform: none;
+  letter-spacing: 0;
+}

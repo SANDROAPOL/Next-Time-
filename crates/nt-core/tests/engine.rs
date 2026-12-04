@@ -499,3 +499,21 @@ fn today_is_never_auto_closed() {
     assert!(S::auto_close_overdue(&mut db, None, Some(TODAY)).unwrap().is_empty());
     assert!(!store::is_day_closed(&mut db, ANA, TODAY).unwrap());
 }
+
+#[test]
+fn day_timeline_joins_consecutive_events_of_the_same_block() {
+    let mut db = fresh_db();
+    let tl = Tl::new(DAY, "09:00", "tl")
+        .add(30, "COI.exe", "Aspel-COI - Empresa 11 - RENACIDO CONSTRUCCIONES", "", "")
+        .add(3, "OUTLOOK.EXE", "Bandeja de entrada - Outlook", "", "")
+        .gap(60)
+        .add(15, "WhatsApp.exe", "WhatsApp", "", "");
+    S::ingest_events(&mut db, ANA, &tl.events).unwrap();
+    let st = S::day_cut_status(&mut db, ANA, DAY).unwrap();
+    let t = st["timeline"].as_array().unwrap();
+    // el correo de 3 min se englobó al bloque de Renacido: un solo tramo 09:00–09:33
+    assert_eq!(t.len(), 2, "{t:?}");
+    assert!(t[0]["start"].as_str().unwrap().contains("T09:00"));
+    assert!(t[0]["end"].as_str().unwrap().contains("T09:33"));
+    assert_ne!(t[0]["block_id"], t[1]["block_id"]);
+}

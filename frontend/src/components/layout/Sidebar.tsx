@@ -44,7 +44,7 @@ export function Sidebar({
   const role = currentUser?.role || 'contador'
 
   const primaryLinks = [
-    { label: 'Mi Día', to: '/', icon: LayoutDashboard },
+    { label: 'Mi día', to: '/', icon: LayoutDashboard },
     { label: 'Páginas y apps', to: '/sites', icon: Globe2 },
     ...(role === 'coordinador' || role === 'admin'
       ? [{ label: 'Equipo', to: '/history', icon: UsersRound }]
@@ -97,7 +97,7 @@ export function Sidebar({
           </button>
         </div>
 
-        <div className="sidebar-section-label">{!collapsed && 'MI TRABAJO'}</div>
+        <div className="sidebar-section-label">{!collapsed && 'Mi trabajo'}</div>
         <nav className="sidebar-nav">
           {primaryLinks.map(({ icon: Icon, label, to }) => (
             <NavLink

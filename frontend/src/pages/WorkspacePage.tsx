@@ -2,11 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock3,
-  Layers,
   Lock,
   Merge,
   Phone,
@@ -16,6 +14,8 @@ import {
   Trash2,
 } from 'lucide-react'
 import { ToolChip } from '../components/ToolIcon'
+import { DayRibbon } from '../components/ledger/DayRibbon'
+import { inkFor } from '../utils/ledgerColors'
 import { EmptyState } from '../components/ui/EmptyState'
 import { GlassButton } from '../components/ui/GlassButton'
 import { GlassCard } from '../components/ui/GlassCard'
@@ -23,7 +23,6 @@ import { GlassInput } from '../components/ui/GlassInput'
 import { GlassModal } from '../components/ui/GlassModal'
 import { GlassSelect } from '../components/ui/GlassSelect'
 import { SkeletonLoader } from '../components/ui/SkeletonLoader'
-import { StatCard } from '../components/ui/StatCard'
 import {
   addManualBlock,
   closeDayCut,
@@ -48,6 +47,13 @@ import {
   formatShortTimestamp,
   todayIso,
 } from '../utils/formatTime'
+
+/** "Miércoles 3 de diciembre" */
+function longDay(day: string): string {
+  const d = new Date(`${day}T12:00:00`)
+  const s = d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
 
 export function WorkspacePage() {
   const token = useSessionStore((s) => s.token)
@@ -316,14 +322,21 @@ export function WorkspacePage() {
 
   return (
     <section className="page-stack">
-      <header className="page-intro">
+      <header className="ledger-head">
         <div>
-          <p className="eyebrow">CONCILIACIÓN Y CORTE DE DÍA</p>
-          <h2>Resumen de {currentUser?.name || 'actividades'}</h2>
-          <p className="page-description">
-            Valida tus bloques consolidados, justifica tiempos muertos y cierra tu corte diario.
+          <h1 className="ledger-title">Mi día</h1>
+          <p className="ledger-date">
+            {longDay(selectedDay)}
+            {currentUser?.name ? ` · ${currentUser.name}` : ''}
           </p>
         </div>
+        <div className="ledger-total">
+          <small>Total del día</small>
+          <strong>{formatClockHM(totals.tracked)}</strong>
+        </div>
+      </header>
+
+      <div className="ledger-controls">
 
         <div className="day-controls">
           <input
@@ -357,7 +370,7 @@ export function WorkspacePage() {
             </span>
           )}
         </div>
-      </header>
+      </div>
 
       {pendingCuts.length > 0 && (
         <GlassCard className="alert-banner alert-banner--warn" padding="sm">
@@ -412,36 +425,37 @@ export function WorkspacePage() {
         </GlassCard>
       ) : (
         <>
-          <div className="stats-grid">
-            <StatCard
-              detail={`${blocks.filter((b) => b.status !== 'discarded').length} bloques`}
-              icon={<Clock3 size={18} />}
-              label="Total registrado"
-              tone="violet"
-              value={formatHM(totals.tracked)}
-            />
-            <StatCard
-              detail={dayData.closed ? 'Corte cerrado' : 'Validado'}
-              icon={<CheckCircle2 size={18} />}
-              label="Confirmado"
-              tone="cyan"
-              value={formatHM(totals.confirmed)}
-            />
-            <StatCard
-              detail="Por revisar"
-              icon={<Layers size={18} />}
-              label="Pendiente"
-              tone="blue"
-              value={formatHM(totals.pending)}
-            />
-            <StatCard
-              detail={totals.unclassified > 0 ? 'Requiere cliente' : 'Todo asignado'}
-              icon={<AlertTriangle size={18} />}
-              label="Sin clasificar"
-              tone="pink"
-              value={formatHM(totals.unclassified)}
-            />
-          </div>
+          <DayRibbon
+            blocks={blocks}
+            day={selectedDay}
+            deadTimes={deadTimes}
+            isToday={selectedDay === todayIso()}
+            timeline={dayData.timeline ?? []}
+          />
+          <dl className="ledger-sums">
+            <div>
+              <dt>Confirmado</dt>
+              <dd>{formatClockHM(totals.confirmed)}</dd>
+            </div>
+            <div>
+              <dt>Por revisar</dt>
+              <dd>{formatClockHM(totals.pending)}</dd>
+            </div>
+            <div className={totals.unclassified > 0 ? 'ledger-sums--alert' : undefined}>
+              <dt>Sin cliente</dt>
+              <dd>{formatClockHM(totals.unclassified)}</dd>
+            </div>
+            {deadTimes.length > 0 && (
+              <div className="ledger-sums--alert">
+                <dt>Fuera de la computadora, sin explicar</dt>
+                <dd>
+                  <mark className="marker">
+                    {formatClockHM(deadTimes.reduce((acc, d) => acc + d.seconds, 0))}
+                  </mark>
+                </dd>
+              </div>
+            )}
+          </dl>
 
           {deadTimes.length > 0 && (
             <GlassCard className="dead-times-card" padding="md">
@@ -642,6 +656,15 @@ export function WorkspacePage() {
                       )
                     })}
                   </tbody>
+                  <tfoot>
+                    <tr className="ledger-sum-row">
+                      <td colSpan={5}>Suma del día</td>
+                      <td>
+                        <span className="ledger-double">{formatClockHM(totals.tracked)}</span>
+                      </td>
+                      <td colSpan={2} />
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
             )}
@@ -919,6 +942,8 @@ function BlockRows({
           </button>
         </td>
         <td>
+          <div className="ledger-client">
+          <i aria-hidden="true" className="ledger-swatch" style={{ background: inkFor(b.client_id) }} />
           <select
             aria-label={`Cliente del bloque ${b.id}`}
             className={`glass-input tt-select${isUnclassified ? ' tt-select--warn' : ''}`}
@@ -933,6 +958,7 @@ function BlockRows({
               </option>
             ))}
           </select>
+          </div>
         </td>
         <td>
           <select

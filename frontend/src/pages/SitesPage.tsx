@@ -49,7 +49,6 @@ export function SitesPage() {
     <section className="page-stack">
       <header className="page-intro">
         <div>
-          <p className="eyebrow">TRAZABILIDAD</p>
           <h2>¿Dónde se fue el tiempo?</h2>
           <p className="page-description">
             Minutos por página web y por aplicación, separados por cliente. {isManager && 'Los demás solo aparecen en días cerrados o pasados.'}

@@ -65,7 +65,6 @@ export function ReportsPage() {
     <section className="page-stack">
       <header className="page-intro">
         <div>
-          <p className="eyebrow">TIEMPO CONFIRMADO</p>
           <h2>Rentabilidad por cliente</h2>
           <p className="page-description">
             Ingreso = horas × tarifa del cliente. Costo = horas × costo por hora de cada contador. Solo cuenta lo confirmado.

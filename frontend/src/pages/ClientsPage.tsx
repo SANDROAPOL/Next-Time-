@@ -117,7 +117,6 @@ export function ClientsPage() {
     <section className="page-stack">
       <header className="page-intro">
         <div>
-          <p className="eyebrow">CATÁLOGO Y REGLAS DE CLASIFICACIÓN</p>
           <h2>Clientes</h2>
           <p className="page-description">
             Rutas de carpeta (Nivel 1), empresas Aspel/RFC (Nivel 2) y alias (Nivel 3).

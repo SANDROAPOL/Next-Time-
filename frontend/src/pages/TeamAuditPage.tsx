@@ -134,7 +134,6 @@ export function TeamAuditPage() {
     <section className="page-stack">
       <header className="page-intro">
         <div>
-          <p className="eyebrow">SUPERVISIÓN POST-CIERRE</p>
           <h2>Auditoría del equipo</h2>
           <p className="page-description">
             El rastreo de otros usuarios se habilita únicamente al cerrar su corte o en días anteriores (nunca en tiempo real).

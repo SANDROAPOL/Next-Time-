@@ -21,7 +21,7 @@ export function formatClockHM(totalSeconds: number): string {
   const mins = Math.max(0, Math.round(totalSeconds / 60))
   const h = Math.floor(mins / 60)
   const m = mins % 60
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+  return `${h}:${String(m).padStart(2, '0')}`
 }
 
 function toLocalIsoDate(d: Date): string {
