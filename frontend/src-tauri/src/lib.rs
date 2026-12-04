@@ -308,7 +308,10 @@ fn agent_loop(app: AppHandle, rx: Receiver<Cmd>) {
         // con sesión guardada pero sin agente (p. ej. abrió sin conexión): reintentar cada 30 s
         if running.is_none() && last_start_try.elapsed() > Duration::from_secs(30) {
             last_start_try = Instant::now();
-            if let Some(t) = shared.cfg.lock().unwrap().token.clone() {
+            // el candado de la configuración se suelta ANTES de arrancar: start_agent lo vuelve a
+            // tomar y, dentro del `if let`, el candado seguía tomado (el agente se trababa)
+            let token = shared.cfg.lock().unwrap().token.clone();
+            if let Some(t) = token {
                 running = start_agent(&shared, &t);
             }
         }
