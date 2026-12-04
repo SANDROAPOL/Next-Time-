@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import {
   BriefcaseBusiness,
   ChevronLeft,
@@ -109,8 +110,19 @@ export function Sidebar({
               title={collapsed ? label : undefined}
               to={to}
             >
-              <Icon aria-hidden="true" size={19} strokeWidth={1.8} />
-              {!collapsed && <span>{label}</span>}
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <motion.span
+                      className="nav-tab"
+                      layoutId="nav-tab"
+                      transition={{ type: 'spring', stiffness: 520, damping: 40 }}
+                    />
+                  )}
+                  <Icon aria-hidden="true" size={19} strokeWidth={1.8} />
+                  {!collapsed && <span>{label}</span>}
+                </>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -123,8 +135,19 @@ export function Sidebar({
           title={collapsed ? 'Ajustes' : undefined}
           to="/settings"
         >
-          <Settings2 aria-hidden="true" size={19} strokeWidth={1.8} />
-          {!collapsed && <span>Ajustes</span>}
+          {({ isActive }) => (
+            <>
+              {isActive && (
+                <motion.span
+                  className="nav-tab"
+                  layoutId="nav-tab"
+                  transition={{ type: 'spring', stiffness: 520, damping: 40 }}
+                />
+              )}
+              <Settings2 aria-hidden="true" size={19} strokeWidth={1.8} />
+              {!collapsed && <span>Ajustes</span>}
+            </>
+          )}
         </NavLink>
 
         {!collapsed && (

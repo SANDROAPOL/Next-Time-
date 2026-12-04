@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { ToolChip } from '../components/ToolIcon'
 import { DayRibbon } from '../components/ledger/DayRibbon'
+import { CountUp } from '../components/motion/CountUp'
 import { inkFor } from '../utils/ledgerColors'
 import { EmptyState } from '../components/ui/EmptyState'
 import { GlassButton } from '../components/ui/GlassButton'
@@ -332,7 +333,9 @@ export function WorkspacePage() {
         </div>
         <div className="ledger-total">
           <small>Total del día</small>
-          <strong>{formatClockHM(totals.tracked)}</strong>
+          <strong>
+            <CountUp format={formatClockHM} value={totals.tracked} />
+          </strong>
         </div>
       </header>
 
@@ -435,15 +438,21 @@ export function WorkspacePage() {
           <dl className="ledger-sums">
             <div>
               <dt>Confirmado</dt>
-              <dd>{formatClockHM(totals.confirmed)}</dd>
+              <dd>
+                <CountUp format={formatClockHM} value={totals.confirmed} />
+              </dd>
             </div>
             <div>
               <dt>Por revisar</dt>
-              <dd>{formatClockHM(totals.pending)}</dd>
+              <dd>
+                <CountUp format={formatClockHM} value={totals.pending} />
+              </dd>
             </div>
             <div className={totals.unclassified > 0 ? 'ledger-sums--alert' : undefined}>
               <dt>Sin cliente</dt>
-              <dd>{formatClockHM(totals.unclassified)}</dd>
+              <dd>
+                <CountUp format={formatClockHM} value={totals.unclassified} />
+              </dd>
             </div>
             {deadTimes.length > 0 && (
               <div className="ledger-sums--alert">

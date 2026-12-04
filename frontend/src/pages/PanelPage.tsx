@@ -1,6 +1,7 @@
 import { AlertTriangle, ExternalLink, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { inkFor } from '../utils/ledgerColors'
+import { CountUp } from '../components/motion/CountUp'
 import { BrandMark } from '../components/brand/BrandMark'
 import { MeetingButton } from '../components/MeetingButton'
 import { fetchDay } from '../services/timetrackerApi'
@@ -88,7 +89,9 @@ export function PanelPage() {
 
       <div className="panel-total">
         <span>Hoy</span>
-        <strong>{formatHM(totals?.tracked ?? 0)}</strong>
+        <strong>
+          <CountUp format={formatHM} value={totals?.tracked ?? 0} />
+        </strong>
         <small>
           {formatHM(totals?.confirmed ?? 0)} confirmadas · {formatHM(totals?.unclassified ?? 0)} sin cliente
         </small>

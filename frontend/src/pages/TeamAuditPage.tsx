@@ -1,6 +1,8 @@
+import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronDown, Lock, ShieldAlert, Users } from 'lucide-react'
 import { DayRibbon } from '../components/ledger/DayRibbon'
+import { CountUp } from '../components/motion/CountUp'
 import { ToolChip } from '../components/ToolIcon'
 import { EmptyState } from '../components/ui/EmptyState'
 import { GlassButton } from '../components/ui/GlassButton'
@@ -186,7 +188,9 @@ export function TeamAuditPage() {
         </div>
         <div className="ledger-total">
           <small>Horas del equipo</small>
-          <strong>{formatClockHM(teamTotal)}</strong>
+          <strong>
+            <CountUp format={formatClockHM} value={teamTotal} />
+          </strong>
         </div>
       </header>
 
@@ -230,8 +234,9 @@ export function TeamAuditPage() {
         <EmptyState description="Cuando des de alta a tu equipo aparecerá aquí." icon={<Users size={24} />} title="Sin equipo todavía" />
       ) : (
         <div className="kardex-grid">
-          {members.map((m) => (
+          {members.map((m, i) => (
             <MemberCard
+              index={i}
               busy={busy}
               canEdit={role === 'admin' && Boolean(details[m.user_id]?.can_edit)}
               clients={clients}
@@ -285,6 +290,7 @@ export function TeamAuditPage() {
 }
 
 interface CardProps {
+  index: number
   m: TeamDayMember
   detail?: DaySummaryResponse
   week: (number | null)[]
@@ -303,6 +309,7 @@ interface CardProps {
 
 /** Ficha de kárdex de una persona: cerrada muestra lo esencial; abierta, todo su día. */
 function MemberCard({
+  index,
   m,
   detail,
   week,
@@ -351,7 +358,12 @@ function MemberCard({
       : { cls: 'open', text: selectedDay < todayIso() ? 'Sin cerrar' : 'En curso' }
 
   return (
-    <article className={`kardex${open ? ' kardex--open' : ''}${locked ? ' kardex--locked' : ''}`}>
+    <motion.article
+      className={`kardex${open ? ' kardex--open' : ''}${locked ? ' kardex--locked' : ''}`}
+      layout="position"
+      style={{ ['--i' as string]: index }}
+      transition={{ type: 'spring', stiffness: 380, damping: 36 }}
+    >
       <button aria-expanded={open} className="kardex-head" disabled={locked || empty} onClick={onToggle} type="button">
         <span className="kardex-avatar" style={{ background: inkFor(m.user_id + 2) }}>
           {initials(m.name)}
@@ -376,14 +388,18 @@ function MemberCard({
           <div className="kardex-summary">
             <div className="kardex-total">
               <small>Registrado</small>
-              <strong>{formatClockHM(m.total_seconds || 0)}</strong>
+              <strong>
+                <CountUp format={formatClockHM} value={m.total_seconds || 0} />
+              </strong>
             </div>
             <div className="kardex-meter" title={`${confirmedPct}% confirmado`}>
               <small>Confirmado</small>
               <div className="kardex-meter-bar">
                 <span style={{ width: `${confirmedPct}%` }} />
               </div>
-              <em>{confirmedPct}%</em>
+              <em>
+                <CountUp value={confirmedPct} />%
+              </em>
             </div>
           </div>
 
@@ -405,7 +421,10 @@ function MemberCard({
                 <span className="kardex-week-col">
                   <span
                     className={`kardex-week-bar${v === null ? ' is-empty' : ''}`}
-                    style={{ height: v === null ? '100%' : `${Math.max(4, ((v || 0) / weekMax) * 100)}%` }}
+                    style={{
+                      height: v === null ? '100%' : `${Math.max(4, ((v || 0) / weekMax) * 100)}%`,
+                      animationDelay: `${index * 70 + i * 45 + 200}ms`,
+                    }}
                     title={v === null ? 'Sin cerrar' : formatHM(v)}
                   />
                 </span>
@@ -416,8 +435,15 @@ function MemberCard({
         </>
       )}
 
+      <AnimatePresence initial={false}>
       {open && detail && !empty && (
-        <div className="kardex-body">
+        <motion.div
+          animate={{ height: 'auto', opacity: 1 }}
+          className="kardex-body"
+          exit={{ height: 0, opacity: 0 }}
+          initial={{ height: 0, opacity: 0 }}
+          transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}
+        >
           <section>
             <h4>Por cliente</h4>
             <ul className="kardex-bars">
@@ -549,8 +575,9 @@ function MemberCard({
               </table>
             </div>
           </section>
-        </div>
+        </motion.div>
       )}
-    </article>
+      </AnimatePresence>
+    </motion.article>
   )
 }

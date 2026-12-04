@@ -48,7 +48,12 @@ export function DayRibbon({ timeline, blocks, deadTimes, isToday, compact = fals
             <span
               className="ribbon-seg"
               key={`${s.start}-${i}`}
-              style={{ left: pct(a), width: width(a, z), background: inkFor(b?.client_id) }}
+              style={{
+                left: pct(a),
+                width: width(a, z),
+                background: inkFor(b?.client_id),
+                animationDelay: `${Math.round(((a - from) / span) * 900)}ms`,
+              }}
               title={`${b?.client_name ?? 'Sin cliente'} · ${b?.process ?? ''}`}
             />
           )
@@ -57,7 +62,11 @@ export function DayRibbon({ timeline, blocks, deadTimes, isToday, compact = fals
           <span
             className="ribbon-seg ribbon-seg--dead"
             key={d.id}
-            style={{ left: pct(hourOf(d.start_ts)), width: width(hourOf(d.start_ts), hourOf(d.end_ts)) }}
+            style={{
+              left: pct(hourOf(d.start_ts)),
+              width: width(hourOf(d.start_ts), hourOf(d.end_ts)),
+              animationDelay: `${Math.round(((hourOf(d.start_ts) - from) / span) * 900) + 250}ms`,
+            }}
             title="Fuera de la computadora, sin explicar"
           />
         ))}

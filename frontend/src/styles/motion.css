@@ -1,0 +1,384 @@
+/* ==========================================================================
+   Next Time — movimiento
+   Todo sale del libro: la pluma entinta la cinta, el doble subrayado se dibuja al cerrar la
+   cuenta, el marcatextos pasa por lo pendiente y la pestaña del índice se desliza.
+   Nada se mueve en bucle salvo el "ahora" de la cinta. En RDP (.rdp-lite) y con
+   "reducir movimiento" no hay animaciones.
+   ========================================================================== */
+
+:root {
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-pen: cubic-bezier(0.55, 0, 0.25, 1);
+}
+
+/* ---------------------------------------------------------------- índice: pestaña que se desliza */
+.nav-link {
+  position: relative;
+  isolation: isolate;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+.nav-link--active,
+.nav-link--active:hover {
+  background: transparent;
+}
+
+.nav-link--active::before {
+  content: none;
+}
+
+.nav-tab {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 12px 0 0 12px;
+  background: var(--paper);
+}
+
+.nav-tab::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--marker);
+}
+
+.nav-link svg {
+  transition: transform 200ms var(--ease-out);
+}
+
+.nav-link:hover svg {
+  transform: translateX(2px);
+}
+
+/* el reloj del logo da una vuelta al pasar el mouse */
+.brand-svg .brand-minute,
+.brand-svg .brand-hour {
+  transform-box: view-box;
+  transform-origin: 32px 33px;
+}
+
+.sidebar-brand:hover .brand-minute {
+  animation: nt-tick 900ms var(--ease-out);
+}
+
+@keyframes nt-tick {
+  from {
+    transform: rotate(-360deg);
+  }
+}
+
+/* ---------------------------------------------------------------- títulos que se escriben */
+.ledger-title {
+  animation: nt-write 760ms var(--ease-pen) backwards;
+}
+
+.ledger-date {
+  animation: nt-rise 500ms 180ms var(--ease-out) backwards;
+}
+
+@keyframes nt-write {
+  from {
+    clip-path: inset(-10% 100% -10% 0);
+  }
+
+  to {
+    clip-path: inset(-10% 0 -10% 0);
+  }
+}
+
+@keyframes nt-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ---------------------------------------------------------------- doble subrayado que se dibuja */
+.ledger-total strong,
+.ledger-double,
+.kardex-total strong {
+  position: relative;
+  display: inline-block;
+  border-bottom: 0;
+}
+
+.ledger-total strong::after,
+.ledger-double::after,
+.kardex-total strong::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -4px;
+  left: 0;
+  height: 5px;
+  border-top: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform-origin: left;
+  animation: nt-draw 720ms 380ms var(--ease-pen) backwards;
+}
+
+.kardex-total strong::after {
+  animation-delay: calc(var(--i, 0) * 80ms + 520ms);
+}
+
+@keyframes nt-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* ---------------------------------------------------------------- la cinta se entinta */
+.ribbon-seg {
+  transform-origin: left;
+  animation: nt-ink 560ms var(--ease-out) backwards;
+}
+
+.ribbon-seg--dead {
+  animation-name: nt-fade;
+  animation-duration: 420ms;
+}
+
+@keyframes nt-ink {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes nt-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* "ahora": un pulso tranquilo, lo único que late */
+.ribbon-now {
+  animation: nt-now 2.4s ease-in-out infinite;
+}
+
+@keyframes nt-now {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(31, 92, 69, 0);
+  }
+
+  50% {
+    box-shadow: 0 0 0 4px rgba(31, 92, 69, 0.18);
+  }
+}
+
+/* ---------------------------------------------------------------- marcatextos */
+.marker {
+  background: linear-gradient(var(--marker), var(--marker)) no-repeat 0 60% / 0% 82%;
+  animation: nt-marker 560ms 900ms var(--ease-pen) forwards;
+}
+
+@keyframes nt-marker {
+  to {
+    background-size: 100% 82%;
+  }
+}
+
+/* ---------------------------------------------------------------- sumas y renglones en orden */
+.ledger-sums > div {
+  animation: nt-rise 460ms var(--ease-out) backwards;
+}
+
+.ledger-sums > div:nth-child(2) {
+  animation-delay: 70ms;
+}
+
+.ledger-sums > div:nth-child(3) {
+  animation-delay: 140ms;
+}
+
+.ledger-sums > div:nth-child(4) {
+  animation-delay: 210ms;
+}
+
+.tt-table tbody tr {
+  animation: nt-rise 420ms var(--ease-out) backwards;
+}
+
+.tt-table tbody tr:nth-child(2) { animation-delay: 35ms; }
+.tt-table tbody tr:nth-child(3) { animation-delay: 70ms; }
+.tt-table tbody tr:nth-child(4) { animation-delay: 105ms; }
+.tt-table tbody tr:nth-child(5) { animation-delay: 140ms; }
+.tt-table tbody tr:nth-child(6) { animation-delay: 175ms; }
+.tt-table tbody tr:nth-child(7) { animation-delay: 210ms; }
+.tt-table tbody tr:nth-child(8) { animation-delay: 245ms; }
+.tt-table tbody tr:nth-child(9) { animation-delay: 280ms; }
+.tt-table tbody tr:nth-child(10) { animation-delay: 315ms; }
+.tt-table tbody tr:nth-child(n + 11) { animation-delay: 350ms; }
+
+.tt-table tbody tr td {
+  transition: background-color 160ms ease;
+}
+
+.dead-time-row {
+  animation: nt-rise 420ms 200ms var(--ease-out) backwards;
+  transition: background-color 160ms ease;
+}
+
+.dead-time-row:hover {
+  background: var(--red-soft);
+}
+
+/* ---------------------------------------------------------------- kárdex en cascada */
+.kardex {
+  animation: nt-card 560ms calc(var(--i, 0) * 80ms) var(--ease-out) backwards;
+}
+
+@keyframes nt-card {
+  from {
+    opacity: 0;
+    transform: translateY(16px) rotate(-0.6deg);
+  }
+}
+
+.kardex-week-bar {
+  transform-origin: bottom;
+  animation: nt-grow 620ms var(--ease-out) backwards;
+}
+
+@keyframes nt-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.kardex-week-value {
+  animation: nt-fade 400ms calc(var(--i, 0) * 80ms + 700ms) backwards;
+}
+
+.kardex-bar-track span,
+.kardex-meter-bar span,
+.site-bar span {
+  transform-origin: left;
+  animation: nt-ink 820ms 160ms var(--ease-out) backwards;
+}
+
+.kardex-meter-bar span {
+  animation-delay: calc(var(--i, 0) * 80ms + 300ms);
+}
+
+.kardex-bars li {
+  animation: nt-rise 420ms var(--ease-out) backwards;
+}
+
+.kardex-bars li:nth-child(2) { animation-delay: 50ms; }
+.kardex-bars li:nth-child(3) { animation-delay: 100ms; }
+.kardex-bars li:nth-child(n + 4) { animation-delay: 150ms; }
+
+.kardex-avatar {
+  transition: transform 220ms var(--ease-out);
+}
+
+.kardex:not(.kardex--locked):hover .kardex-avatar {
+  transform: scale(1.06) rotate(-4deg);
+}
+
+/* ---------------------------------------------------------------- botones, campos y tarjetas */
+.glass-button,
+.icon-button,
+.meeting-button {
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    transform 120ms ease;
+}
+
+.glass-button:active:not(:disabled),
+.icon-button:active:not(:disabled),
+.meeting-button:active {
+  transform: scale(0.97);
+}
+
+.glass-input,
+.glass-select,
+.tt-select {
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+.foundation-card,
+.site-card,
+.cards-grid > .glass-card {
+  transition:
+    transform 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
+    border-color 180ms ease;
+}
+
+.foundation-card:hover,
+.site-card:hover,
+.cards-grid > .glass-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--ink);
+  box-shadow: 5px 6px 0 -1px var(--paper), 5px 6px 0 0 var(--rule-strong);
+}
+
+.login-card {
+  animation: nt-card 620ms var(--ease-out) backwards;
+}
+
+.panel-total {
+  animation: nt-rise 460ms var(--ease-out) backwards;
+}
+
+.panel-clients li {
+  animation: nt-rise 420ms var(--ease-out) backwards;
+}
+
+.panel-clients li:nth-child(2) { animation-delay: 60ms; }
+.panel-clients li:nth-child(3) { animation-delay: 120ms; }
+.panel-clients li:nth-child(4) { animation-delay: 180ms; }
+
+.alert-banner,
+.offline-banner,
+.blocking-reasons {
+  animation: nt-rise 420ms var(--ease-out) backwards;
+}
+
+/* cargando: renglones que se van escribiendo */
+.glass-skeleton {
+  background: linear-gradient(90deg, var(--rule) 0%, var(--sheet) 45%, var(--rule) 90%);
+  background-size: 220% 100%;
+  animation: nt-shimmer 1.3s linear infinite;
+}
+
+@keyframes nt-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -120% 0;
+  }
+}
+
+/* ---------------------------------------------------------------- sin movimiento cuando no toca */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .marker {
+    background-size: 100% 82%;
+  }
+}
+
+.rdp-lite .marker {
+  background-size: 100% 82%;
+}
