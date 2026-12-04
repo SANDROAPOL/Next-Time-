@@ -7,6 +7,8 @@ interface Props {
   blocks: TimeBlock[]
   deadTimes: IdlePeriod[]
   isToday: boolean
+  /** Versión chica para las fichas del equipo (sin horas debajo). */
+  compact?: boolean
 }
 
 const hourOf = (iso: string) => {
@@ -18,7 +20,7 @@ const hourOf = (iso: string) => {
  * Cinta del día: la jornada de izquierda a derecha, cada tramo con la tinta de su cliente y los
  * tiempos muertos tachados en rojo, como se tacha un renglón en el libro.
  */
-export function DayRibbon({ timeline, blocks, deadTimes, isToday }: Props) {
+export function DayRibbon({ timeline, blocks, deadTimes, isToday, compact = false }: Props) {
   const byBlock = new Map(blocks.map((b) => [b.id, b]))
   const spans = timeline.filter((t) => byBlock.get(t.block_id ?? -1)?.status !== 'discarded')
   const now = new Date()
@@ -36,7 +38,7 @@ export function DayRibbon({ timeline, blocks, deadTimes, isToday }: Props) {
   for (let h = from; h <= to; h += span > 12 ? 3 : 2) ticks.push(h)
 
   return (
-    <figure className="ribbon" aria-label="Cinta del día">
+    <figure aria-label="Cinta del día" className={`ribbon${compact ? ' ribbon--compact' : ''}`}>
       <div className="ribbon-track">
         {spans.map((s, i) => {
           const b = byBlock.get(s.block_id ?? -1)
@@ -61,13 +63,15 @@ export function DayRibbon({ timeline, blocks, deadTimes, isToday }: Props) {
         ))}
         {isToday && nowH > from && nowH < to && <span className="ribbon-now" style={{ left: pct(nowH) }} />}
       </div>
-      <div className="ribbon-hours" aria-hidden="true">
-        {ticks.map((h) => (
-          <span key={h} style={{ left: pct(h) }}>
-            {h}:00
-          </span>
-        ))}
-      </div>
+      {!compact && (
+        <div className="ribbon-hours" aria-hidden="true">
+          {ticks.map((h) => (
+            <span key={h} style={{ left: pct(h) }}>
+              {h}:00
+            </span>
+          ))}
+        </div>
+      )}
     </figure>
   )
 }
