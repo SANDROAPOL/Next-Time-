@@ -76,7 +76,6 @@ export function Sidebar({
           {!collapsed && (
             <span className="brand-copy">
               <strong>Next Time</strong>
-              <small>TIME TRACKER</small>
             </span>
           )}
           <button

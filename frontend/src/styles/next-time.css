@@ -656,3 +656,42 @@ button.idle-option:hover:not(:disabled) {
 .rdp-lite .login-glow {
   display: none;
 }
+
+/* ---------------------------------------------------------------- marca
+   Al abrir el inicio de sesión, la manecilla larga recorre la carátula una vez y "palomea". */
+.brand-svg {
+  flex: none;
+}
+
+.brand-svg--animate .brand-minute,
+.brand-svg--animate .brand-hour {
+  transform-box: view-box;
+  transform-origin: 32px 33px;
+}
+
+.brand-svg--animate .brand-minute {
+  animation: nt-brand-sweep 900ms cubic-bezier(0.2, 0.9, 0.25, 1.15) 150ms both;
+}
+
+.brand-svg--animate .brand-hour {
+  animation: nt-brand-sweep-hour 900ms cubic-bezier(0.2, 0.9, 0.25, 1.1) 150ms both;
+}
+
+@keyframes nt-brand-sweep {
+  from {
+    transform: rotate(-300deg);
+  }
+}
+
+@keyframes nt-brand-sweep-hour {
+  from {
+    transform: rotate(-25deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-svg--animate .brand-minute,
+  .brand-svg--animate .brand-hour {
+    animation: none;
+  }
+}

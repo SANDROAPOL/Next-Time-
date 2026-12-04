@@ -39,7 +39,7 @@ export function LoginPage() {
       <div className="login-glow" aria-hidden="true" />
       <form className="glass login-card" onSubmit={submit}>
         <div className="login-brand">
-          <BrandMark size={44} />
+          <BrandMark animate size={52} />
           <div>
             <strong>Next Time</strong>
             <small>Time Tracker para despachos contables</small>
