@@ -277,6 +277,9 @@ const SYSTEM_PROCESSES: &[&str] = &[
     "searchhost", "searchapp", "searchui", "shellhost", "shellexperiencehost", "startmenuexperiencehost",
     "lockapp", "logonui", "textinputhost", "msiexec", "consent", "openwith", "rundll32", "dllhost", "sihost",
     "ctfmon", "smartscreen", "securityhealthsystray", "next-time", "next time", "nt-server",
+    // procesos de fondo de Windows que a veces quedan como "ventana activa" sin ser trabajo
+    "svchost", "runtimebroker", "backgroundtaskhost", "dwm", "csrss", "winlogon", "fontdrvhost",
+    "taskhostw", "audiodg", "wudfhost", "systemsettingsbroker", "lsass", "services",
 ];
 
 pub fn is_system_process(process_name: &str) -> bool {
@@ -685,6 +688,7 @@ mod tests {
         // siglas dentro de otro nombre ya no se confunden con Aspel
         assert_eq!(tool_for("Coincidir.exe", ""), "Coincidir");
         assert!(is_system_process("SearchHost.exe") && is_system_process("next-time.exe") && is_system_process("msiexec"));
+        assert!(is_system_process("svchost.exe") && is_system_process("RuntimeBroker.exe") && !is_system_process("cmd.exe"));
         assert!(!is_system_process("EXCEL.EXE") && !is_system_process("explorer.exe"));
         assert_eq!(tool_for("NoiseTool.exe", ""), "NoiseTool");
         assert_eq!(tool_for("chrome.exe", "https://meet.google.com/abc-defg-hij"), "Meet");

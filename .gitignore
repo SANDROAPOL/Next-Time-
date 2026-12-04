@@ -19,3 +19,5 @@ frontend/src-tauri/gen/
 *.db
 *.db-shm
 *.db-wal
+tests/e2e/capturas/
+tests/e2e/resultados-*.json

@@ -2339,3 +2339,61 @@ body {
 .sidebar .brand-copy strong {
   white-space: nowrap;
 }
+
+/* ---------------------------------------------------------------- pantallas angostas (celular) */
+/* la columna nunca pasa del ancho disponible: las tablas se desplazan dentro de su caja */
+.page-stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.page-stack > * {
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .ledger-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .ledger-total {
+    text-align: left;
+  }
+  .ledger-total strong {
+    font-size: 36px;
+  }
+  .ledger-title {
+    font-size: 34px;
+  }
+  .page-intro {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .section-heading {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .ledger-sums {
+    gap: 12px 24px;
+  }
+}
+
+/* celular: el índice se esconde fuera de la pantalla hasta abrirlo
+   (la regla general de .glass le quitaba el desplazamiento y quedaba siempre abierto) */
+@media (max-width: 760px) {
+  .sidebar.glass {
+    top: 0;
+    bottom: 0;
+    left: 0;
+    height: 100vh;
+    transform: translateX(calc(-100% - 20px));
+  }
+  .sidebar.glass.sidebar--mobile-open {
+    transform: translateX(0);
+  }
+}
+@media (max-width: 640px) {
+  .topbar {
+    gap: 6px;
+  }
+  .topbar .date-pill {
+    display: none;
+  }
+}
