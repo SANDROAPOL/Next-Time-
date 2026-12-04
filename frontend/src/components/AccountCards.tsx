@@ -14,6 +14,7 @@ const ROLE: Record<string, string> = { contador: 'Contador', coordinador: 'Coord
 export function PasswordCard() {
   const addToast = useToastStore((s) => s.addToast)
   const clear = useSessionStore((s) => s.clear)
+  const [current, setCurrent] = useState('')
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
   const [busy, setBusy] = useState(false)
@@ -21,10 +22,10 @@ export function PasswordCard() {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (pw.length < 8 || pw !== pw2) return
+    if (!current || pw.length < 8 || pw !== pw2) return
     setBusy(true)
     try {
-      await changePassword(pw)
+      await changePassword(current, pw)
       addToast({ kind: 'success', title: 'Contraseña actualizada', message: 'Vuelve a iniciar sesión con la nueva contraseña.' })
       clear()
     } finally {
@@ -42,6 +43,13 @@ export function PasswordCard() {
         <KeyRound aria-hidden="true" size={18} />
       </div>
       <form className="settings-form" onSubmit={(e) => void submit(e)}>
+        <GlassInput
+          autoComplete="current-password"
+          label="Contraseña actual"
+          onChange={(e) => setCurrent(e.target.value)}
+          type="password"
+          value={current}
+        />
         <div className="hm-grid">
           <GlassInput autoComplete="new-password" hint="Mínimo 8 caracteres" label="Nueva contraseña" onChange={(e) => setPw(e.target.value)} type="password" value={pw} />
           <GlassInput
@@ -54,7 +62,7 @@ export function PasswordCard() {
           />
         </div>
         <div className="modal-actions">
-          <GlassButton disabled={pw.length < 8 || pw !== pw2} loading={busy} type="submit" variant="primary">
+          <GlassButton disabled={!current || pw.length < 8 || pw !== pw2} loading={busy} type="submit" variant="primary">
             Cambiar contraseña
           </GlassButton>
         </div>

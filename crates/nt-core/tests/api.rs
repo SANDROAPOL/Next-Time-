@@ -130,3 +130,69 @@ async fn meetings_sites_reports_and_catalog() {
     assert_eq!(s, StatusCode::OK);
     assert!(users[0].get("password_hash").is_none() && users[0].get("token").is_none());
 }
+
+// ---------------------------------------------------------------- seguridad (OWASP)
+async fn raw(app: &axum::Router, req: Request<Body>) -> axum::response::Response {
+    app.clone().oneshot(req).await.unwrap()
+}
+
+#[tokio::test]
+async fn owasp_cors_exact_and_security_headers() {
+    let app = app();
+    let t = login(&app, "ana@despacho.mx").await;
+    for (origin, allowed) in [
+        ("http://localhost:5173", true),
+        ("http://127.0.0.1:47600", true),
+        ("tauri://localhost", true),
+        ("http://localhost.evil.com", false),
+        ("http://127.0.0.1.evil.com", false),
+        ("http://evil.com", false),
+        ("https://localhost", false),
+    ] {
+        let req = Request::get("/api/me").header("authorization", format!("Bearer {t}")).header("origin", origin).body(Body::empty()).unwrap();
+        let res = raw(&app, req).await;
+        let acao = res.headers().get("access-control-allow-origin").map(|v| v.to_str().unwrap().to_string());
+        assert_eq!(acao.as_deref() == Some(origin), allowed, "{origin}");
+        assert_eq!(res.headers()["x-content-type-options"], "nosniff");
+        assert_eq!(res.headers()["x-frame-options"], "DENY");
+        assert_eq!(res.headers()["cache-control"], "no-store");
+    }
+}
+
+#[tokio::test]
+async fn owasp_password_change_needs_current_and_dates_are_validated() {
+    let app = app();
+    let t = login(&app, "carlos@despacho.mx").await;
+    let (s, _) = call(&app, "PUT", "/api/me/password", Some(&t), Some(json!({"new_password": "Secuestro99"}))).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "sin la contraseña actual no se cambia");
+    let (s, _) = call(&app, "PUT", "/api/me/password", Some(&t), Some(json!({"current_password": "mala", "new_password": "Secuestro99"}))).await;
+    assert_eq!(s, StatusCode::FORBIDDEN);
+    for bad in ["2026-12-01'%20OR%20'1'='1", "..%2F..%2Fetc%2Fpasswd", "2026-13-45", "ayer"] {
+        let t = login(&app, "ana@despacho.mx").await;
+        let (s, _) = call(&app, "GET", &format!("/api/day?day={bad}"), Some(&t), None).await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn owasp_login_lockout_after_five_failures() {
+    let app = app();
+    let mut codes = vec![];
+    for i in 0..6 {
+        let (s, _) = call(&app, "POST", "/api/login", None, Some(json!({"email": "nadie.bloqueo@despacho.mx", "password": format!("x{i}")}))).await;
+        codes.push(s.as_u16());
+    }
+    assert_eq!(&codes[..4], &[401, 401, 401, 401]);
+    assert_eq!(codes[4], 429, "{codes:?}");
+    assert_eq!(codes[5], 429);
+}
+
+#[test]
+fn owasp_sessions_expire() {
+    let mut db = nt_core::open_db(":memory:", true).unwrap();
+    let r = nt_core::service::login(&mut db, "admin@despacho.mx", "NextTime123!").unwrap();
+    let token = r["token"].as_str().unwrap().to_string();
+    assert!(nt_core::service::user_for_token(&mut db, &token).unwrap().is_some());
+    db.exec("UPDATE sessions SET created_at = ? WHERE token = ?", nt_core::p!["2020-01-01T09:00:00-06:00", &token]).unwrap();
+    assert!(nt_core::service::user_for_token(&mut db, &token).unwrap().is_none(), "sesión de hace años ya no sirve");
+}

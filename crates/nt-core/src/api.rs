@@ -87,7 +87,9 @@ pub struct ApiErr(u16, String);
 impl From<Error> for ApiErr {
     fn from(e: Error) -> Self {
         if let Error::Db(m) = &e {
+            // el detalle solo va a la bitácora del servidor (A05: sin filtrar SQL ni rutas)
             tracing::error!("error de base de datos: {m}");
+            return ApiErr(500, "Ocurrió un error interno; intenta de nuevo en un momento".into());
         }
         ApiErr(e.status(), e.message())
     }
@@ -171,6 +173,8 @@ struct LoginIn {
 }
 #[derive(Deserialize)]
 struct PasswordIn {
+    #[serde(default)]
+    current_password: String,
     new_password: String,
 }
 #[derive(Deserialize)]
@@ -248,8 +252,21 @@ struct CostIn {
     hourly_cost: f64,
 }
 
-fn day_or_today(d: Option<String>) -> String {
-    d.unwrap_or_else(time::today)
+/// Fecha AAAA-MM-DD válida (A03: nada de texto libre en parámetros de fecha).
+fn valid_day(d: &str) -> R<String> {
+    let d = d.trim();
+    if d.len() == 10 && chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok() {
+        Ok(d.to_string())
+    } else {
+        Err(Error::op("Fecha no válida: usa el formato AAAA-MM-DD", 422))
+    }
+}
+
+fn day_or_today(d: Option<String>) -> R<String> {
+    match d {
+        Some(d) => valid_day(&d),
+        None => Ok(time::today()),
+    }
 }
 
 /// Dueño de los bloques de una acción en lote (o el usuario indicado / el actual).
@@ -312,24 +329,66 @@ pub fn router(state: St, static_dir: Option<PathBuf>) -> Router {
     let api = api.layer(
         tower_http::cors::CorsLayer::new()
             .allow_origin(tower_http::cors::AllowOrigin::predicate(|origin, _| {
-                let o = origin.as_bytes();
-                o.starts_with(b"http://localhost")
-                    || o.starts_with(b"http://127.0.0.1")
-                    || o.starts_with(b"tauri://")
-                    || o.starts_with(b"http://tauri.localhost")
-                    || o.starts_with(b"https://tauri.localhost")
+                origin.to_str().is_ok_and(allowed_origin)
             }))
             .allow_methods(tower_http::cors::Any)
             .allow_headers(tower_http::cors::Any),
     );
 
-    match static_dir {
+    let app = match static_dir {
         Some(dir) if dir.join("index.html").exists() => {
             let index = dir.join("index.html");
             api.fallback_service(tower_http::services::ServeDir::new(dir).fallback(tower_http::services::ServeFile::new(index)))
         }
         _ => api,
+    };
+    app.layer(axum::middleware::map_response(security_headers))
+}
+
+/// Orígenes del navegador permitidos: la app de escritorio y localhost/127.0.0.1 con puerto.
+/// Comparación exacta del host (antes "http://localhost.evil.com" pasaba por prefijo).
+pub fn allowed_origin(o: &str) -> bool {
+    if matches!(o, "tauri://localhost" | "http://tauri.localhost" | "https://tauri.localhost") {
+        return true;
     }
+    let Some(rest) = o.strip_prefix("http://") else { return false };
+    let (host, port) = match rest.split_once(':') {
+        Some((h, p)) => (h, Some(p)),
+        None => (rest, None),
+    };
+    let port_ok = port.is_none_or(|p| !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit()));
+    matches!(host, "localhost" | "127.0.0.1") && port_ok
+}
+
+/// Cabeceras de seguridad (A05) en todas las respuestas.
+async fn security_headers(mut res: Response) -> Response {
+    use axum::http::header::{self, HeaderValue};
+    let h = res.headers_mut();
+    let is_html = h
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.starts_with("text/html"));
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    h.insert(
+        "permissions-policy",
+        HeaderValue::from_static("camera=(), microphone=(), geolocation=(), payment=()"),
+    );
+    if is_html {
+        h.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static(
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; \
+                 font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; \
+                 object-src 'none'",
+            ),
+        );
+    } else {
+        // respuestas del API: que nadie las guarde en caché (datos personales y de clientes)
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+    res
 }
 
 /// Arranca el servidor en `addr` (p. ej. "127.0.0.1:47611").
@@ -360,11 +419,21 @@ async fn logout(State(st): State<St>, h: HeaderMap) -> Res {
 }
 
 async fn me(State(st): State<St>, h: HeaderMap) -> Res {
-    run(&st, &h, |_, u| Ok(json!({"id": u.id, "name": u.name, "role": u.role, "username": u.username, "email": u.email}))).await
+    run(&st, &h, |_, u| {
+        // A07: la contraseña de prueba es pública (README); la pantalla avisa hasta que se cambie
+        let default_password = store::check_password(store::DEMO_PASSWORD, u.password_hash.as_deref());
+        Ok(json!({"id": u.id, "name": u.name, "role": u.role, "username": u.username, "email": u.email,
+                  "default_password": default_password}))
+    })
+    .await
 }
 
 async fn change_password(State(st): State<St>, h: HeaderMap, Json(b): Json<PasswordIn>) -> Res {
     run(&st, &h, move |db, u| {
+        // A07: con una sesión robada no se puede secuestrar la cuenta
+        if !store::check_password(&b.current_password, u.password_hash.as_deref()) {
+            return Err(Error::op("La contraseña actual no coincide", 403));
+        }
         S::set_password(db, u.id, &b.new_password)?;
         Ok(json!({"ok": true}))
     })
@@ -472,7 +541,7 @@ async fn set_cost(State(st): State<St>, h: HeaderMap, Path(id): Path<i64>, Json(
 async fn day_summary(State(st): State<St>, h: HeaderMap, Query(q): Query<DayQ>) -> Res {
     run(&st, &h, move |db, u| {
         let target = q.user_id.unwrap_or(u.id);
-        S::get_day_for_viewer(db, u, target, &day_or_today(q.day), None)
+        S::get_day_for_viewer(db, u, target, &day_or_today(q.day)?, None)
     })
     .await
 }
@@ -482,24 +551,24 @@ async fn pending_cuts(State(st): State<St>, h: HeaderMap) -> Res {
 }
 
 async fn day_cut(State(st): State<St>, h: HeaderMap, Path(day): Path<String>, Query(q): Query<DayQ>) -> Res {
-    run(&st, &h, move |db, u| S::get_day_for_viewer(db, u, q.user_id.unwrap_or(u.id), &day, None)).await
+    run(&st, &h, move |db, u| S::get_day_for_viewer(db, u, q.user_id.unwrap_or(u.id), &valid_day(&day)?, None)).await
 }
 
 async fn close_day(State(st): State<St>, h: HeaderMap, Path(day): Path<String>, body: Option<Json<CloseIn>>) -> Res {
     let b = body.map(|Json(b)| b).unwrap_or_default();
-    run(&st, &h, move |db, u| S::close_day_cut(db, u, b.user_id.unwrap_or(u.id), &day, &b.notes, None)).await
+    run(&st, &h, move |db, u| S::close_day_cut(db, u, b.user_id.unwrap_or(u.id), &valid_day(&day)?, &b.notes, None)).await
 }
 
 async fn confirm_day(State(st): State<St>, h: HeaderMap, Path(day): Path<String>, Query(q): Query<DayQ>) -> Res {
-    run(&st, &h, move |db, u| S::confirm_day(db, q.user_id.unwrap_or(u.id), &day, u, None)).await
+    run(&st, &h, move |db, u| S::confirm_day(db, q.user_id.unwrap_or(u.id), &valid_day(&day)?, u, None)).await
 }
 
 async fn team_day(State(st): State<St>, h: HeaderMap, Query(q): Query<DayQ>) -> Res {
-    run(&st, &h, move |db, u| to_json(S::list_team_day_status(db, u, &day_or_today(q.day), None)?)).await
+    run(&st, &h, move |db, u| to_json(S::list_team_day_status(db, u, &day_or_today(q.day)?, None)?)).await
 }
 
 async fn team_user_day(State(st): State<St>, h: HeaderMap, Path(uid): Path<i64>, Query(q): Query<DayQ>) -> Res {
-    run(&st, &h, move |db, u| S::get_day_for_viewer(db, u, uid, &day_or_today(q.day), None)).await
+    run(&st, &h, move |db, u| S::get_day_for_viewer(db, u, uid, &day_or_today(q.day)?, None)).await
 }
 
 async fn patch_block(State(st): State<St>, h: HeaderMap, Path(id): Path<i64>, Json(b): Json<BlockPatch>) -> Res {
@@ -542,7 +611,7 @@ async fn discard_blocks(State(st): State<St>, h: HeaderMap, Json(b): Json<IdsIn>
 async fn manual_block(State(st): State<St>, h: HeaderMap, Json(b): Json<ManualIn>) -> Res {
     run(&st, &h, move |db, u| {
         let tool = if b.phone { "Teléfono" } else { "Manual" };
-        let id = S::add_manual(db, b.user_id.unwrap_or(u.id), &b.day, b.client_id, &b.process, b.seconds, &b.notes, tool, u, None)?;
+        let id = S::add_manual(db, b.user_id.unwrap_or(u.id), &valid_day(&b.day)?, b.client_id, &b.process, b.seconds, &b.notes, tool, u, None)?;
         Ok(json!({"id": id}))
     })
     .await
@@ -577,13 +646,13 @@ async fn meeting_stop(State(st): State<St>, h: HeaderMap, body: Option<Json<Meet
 }
 
 async fn sites(State(st): State<St>, h: HeaderMap, Query(q): Query<RangeQ>) -> Res {
-    run(&st, &h, move |db, u| to_json(S::sites(db, u, &q.date_from, &q.date_to, q.user_id, q.everyone, None)?)).await
+    run(&st, &h, move |db, u| to_json(S::sites(db, u, &valid_day(&q.date_from)?, &valid_day(&q.date_to)?, q.user_id, q.everyone, None)?)).await
 }
 
 async fn report_summary(State(st): State<St>, h: HeaderMap, Query(q): Query<RangeQ>) -> Res {
     run(&st, &h, move |db, u| {
         require(u, true)?;
-        to_json(S::report(db, &q.date_from, &q.date_to, q.user_id)?)
+        to_json(S::report(db, &valid_day(&q.date_from)?, &valid_day(&q.date_to)?, q.user_id)?)
     })
     .await
 }
@@ -591,7 +660,7 @@ async fn report_summary(State(st): State<St>, h: HeaderMap, Query(q): Query<Rang
 async fn report_profitability(State(st): State<St>, h: HeaderMap, Query(q): Query<RangeQ>) -> Res {
     run(&st, &h, move |db, u| {
         require(u, true)?;
-        to_json(S::profitability(db, &q.date_from, &q.date_to, q.user_id)?)
+        to_json(S::profitability(db, &valid_day(&q.date_from)?, &valid_day(&q.date_to)?, q.user_id)?)
     })
     .await
 }

@@ -41,10 +41,10 @@ export function updateUserCost(userId: number, hourlyCost: number): Promise<{ ok
   })
 }
 
-export function changePassword(newPassword: string): Promise<{ ok: boolean }> {
+export function changePassword(currentPassword: string, newPassword: string): Promise<{ ok: boolean }> {
   return apiRequest('/me/password', {
     method: 'PUT',
-    body: JSON.stringify({ new_password: newPassword }),
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
   })
 }
 

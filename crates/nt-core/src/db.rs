@@ -335,7 +335,7 @@ impl Db {
         match &mut self.backend {
             Backend::Sqlite(c) => {
                 let mut st = c.prepare_cached(sql)?;
-                let cols: Arc<Vec<String>> = Arc::new(st.column_names().iter().map(|s| s.to_string()).collect());
+                let cols: Arc<Vec<String>> = Arc::new(st.column_names().map(|s| s.to_string()).collect());
                 let n = cols.len();
                 let mut rows = st.query(rusqlite::params_from_iter(sq_params(&params)))?;
                 let mut out = Vec::new();

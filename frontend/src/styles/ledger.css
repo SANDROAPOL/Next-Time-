@@ -2175,3 +2175,29 @@ body {
   padding-top: 10px;
   border-top: 1px solid var(--rule);
 }
+
+.security-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--red);
+  border-radius: 0 12px 12px 0;
+  background: var(--red-soft);
+  color: var(--ink);
+}
+
+.security-banner svg {
+  color: var(--red);
+}
+
+.security-banner span {
+  flex: 1;
+  min-width: 240px;
+}
+
+.security-banner .glass-button {
+  text-decoration: none;
+}

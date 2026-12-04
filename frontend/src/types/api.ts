@@ -15,6 +15,8 @@ export interface SessionUser {
   name: string
   role: UserRole
   email?: string | null
+  /** Sigue con la contraseña de prueba (pública): hay que cambiarla. */
+  default_password?: boolean
 }
 
 export interface Meeting {

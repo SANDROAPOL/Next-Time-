@@ -1053,13 +1053,82 @@ pub fn profitability(db: &mut Db, from: &str, to: &str, user_id: Option<i64>) ->
 }
 
 // ================================================================ login
-pub fn login(db: &mut Db, email: &str, password: &str) -> R<Json> {
-    let row = db.one("SELECT * FROM users WHERE lower(email) = lower(?) AND active = 1", p![email.trim()])?;
-    let Some(row) = row else { return Err(Error::op("Correo o contraseña incorrectos", 401)) };
-    let u = User::from_row(&row);
-    if !store::check_password(password, u.password_hash.as_deref()) {
-        return Err(Error::op("Correo o contraseña incorrectos", 401));
+// ---------------------------------------------------------------- protección del login (A07)
+/// Intentos fallidos por correo: 5 en 15 minutos bloquean ese correo 15 minutos.
+const MAX_FAILS: u32 = 5;
+const FAIL_WINDOW: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+const LOCK_FOR: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+/// Una sesión dura 30 días; después hay que volver a entrar.
+pub const SESSION_DAYS: i64 = 30;
+
+struct Attempts {
+    fails: u32,
+    first: std::time::Instant,
+    locked_until: Option<std::time::Instant>,
+}
+
+static LOGIN_ATTEMPTS: std::sync::LazyLock<std::sync::Mutex<HashMap<String, Attempts>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(HashMap::new()));
+
+/// Hash de relleno: si el correo no existe se calcula igual, para que el tiempo de respuesta
+/// no delate qué correos están registrados.
+static DUMMY_HASH: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| store::hash_password("relleno-para-tiempo-constante"));
+
+fn login_locked(key: &str) -> bool {
+    let mut map = LOGIN_ATTEMPTS.lock().unwrap();
+    match map.get(key).and_then(|a| a.locked_until) {
+        Some(t) if t > std::time::Instant::now() => true,
+        Some(_) => {
+            map.remove(key);
+            false
+        }
+        None => false,
     }
+}
+
+fn login_failed(key: &str) -> bool {
+    let now = std::time::Instant::now();
+    let mut map = LOGIN_ATTEMPTS.lock().unwrap();
+    let a = map.entry(key.to_string()).or_insert(Attempts { fails: 0, first: now, locked_until: None });
+    if now.duration_since(a.first) > FAIL_WINDOW {
+        *a = Attempts { fails: 0, first: now, locked_until: None };
+    }
+    a.fails += 1;
+    if a.fails >= MAX_FAILS {
+        a.locked_until = Some(now + LOCK_FOR);
+        return true;
+    }
+    false
+}
+
+pub fn login(db: &mut Db, email: &str, password: &str) -> R<Json> {
+    let key = email.trim().to_lowercase();
+    let locked = || {
+        Error::op(
+            "Demasiados intentos fallidos. Espera 15 minutos o pide a un administrador que restablezca tu contraseña",
+            429,
+        )
+    };
+    if login_locked(&key) {
+        return Err(locked());
+    }
+    let row = db.one("SELECT * FROM users WHERE lower(email) = lower(?) AND active = 1", p![email.trim()])?;
+    let user = row.map(|r| User::from_row(&r));
+    // siempre se verifica una contraseña (la real o la de relleno): mismo tiempo exista o no
+    let ok = match &user {
+        Some(u) => store::check_password(password, u.password_hash.as_deref()),
+        None => {
+            let _ = store::check_password(password, Some(DUMMY_HASH.as_str()));
+            false
+        }
+    };
+    let Some(u) = user.filter(|_| ok) else {
+        if login_failed(&key) {
+            return Err(locked());
+        }
+        return Err(Error::op("Correo o contraseña incorrectos", 401));
+    };
+    LOGIN_ATTEMPTS.lock().unwrap().remove(&key);
     let token = new_token();
     db.exec("INSERT INTO sessions(token, user_id, created_at) VALUES (?, ?, ?)", p![&token, u.id, now_iso()])?;
     audit(db, u.id, "login", json!({}))?;
@@ -1082,9 +1151,21 @@ pub fn user_for_token(db: &mut Db, token: &str) -> R<Option<User>> {
     if token.is_empty() {
         return Ok(None);
     }
-    Ok(db
-        .one("SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND u.active = 1", p![token])?
-        .map(|r| User::from_row(&r)))
+    let Some(r) = db.one(
+        "SELECT u.*, s.created_at AS session_created FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.token = ? AND u.active = 1",
+        p![token],
+    )?
+    else {
+        return Ok(None);
+    };
+    // sesiones con caducidad (A07)
+    let created = parse_ts(&r.s("session_created"));
+    if now_local().signed_duration_since(created).num_days() >= SESSION_DAYS {
+        db.exec("DELETE FROM sessions WHERE token = ?", p![token])?;
+        return Ok(None);
+    }
+    Ok(Some(User::from_row(&r)))
 }
 
 pub fn set_password(db: &mut Db, user_id: i64, new_password: &str) -> R<()> {
