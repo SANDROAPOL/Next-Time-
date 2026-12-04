@@ -2,6 +2,8 @@
 pub mod agent;
 pub mod collector;
 pub mod http;
+#[cfg(any(target_os = "macos", test))]
+pub mod macos;
 mod protect;
 pub mod queue;
 #[cfg(windows)]
@@ -196,22 +198,14 @@ mod tests {
     }
 
     #[test]
-    fn manual_pause_closes_current_event() {
+    fn flush_closes_current_event() {
         let mut r = Rig::new("2026-11-24T09:00:00-06:00");
         r.win("EXCEL.EXE", "a");
         r.tick();
         r.adv(90);
-        r.agent.set_paused(true).unwrap();
-        r.adv(600);
-        r.tick();
+        r.agent.flush().unwrap();
         assert_eq!(r.events().len(), 1);
         assert_eq!(secs(&r.events()[0]), 90);
-        r.agent.set_paused(false).unwrap();
-        r.tick();
-        r.adv(30);
-        r.win("NOI.exe", "b");
-        r.tick();
-        assert_eq!(r.events().len(), 2);
     }
 
     #[test]

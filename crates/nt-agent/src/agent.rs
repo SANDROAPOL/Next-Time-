@@ -81,7 +81,6 @@ pub struct Agent {
     current: Option<(WindowInfo, DateTime<FixedOffset>)>,
     idle_since: Option<DateTime<FixedOffset>>,
     idle_reason: Option<PauseReason>,
-    paused: bool,
     last_active_date: NaiveDate,
     signals: Vec<Signal>,
     /// ids de inactividad que esperan decisión del usuario (se avisa al sincronizar)
@@ -109,7 +108,6 @@ impl Agent {
             current: None,
             idle_since: None,
             idle_reason: None,
-            paused: false,
             last_active_date: today,
             signals: Vec::new(),
             prompt_after_sync: Vec::new(),
@@ -119,10 +117,6 @@ impl Agent {
 
     pub fn now(&self) -> DateTime<FixedOffset> {
         (self.clock)()
-    }
-
-    pub fn is_paused(&self) -> bool {
-        self.paused
     }
 
     pub fn is_idle(&self) -> bool {
@@ -170,26 +164,18 @@ impl Agent {
         self.emit(&info, start, end)
     }
 
-    /// Pausa manual desde la bandeja.
-    pub fn set_paused(&mut self, paused: bool) -> Result<()> {
+    /// Cierra el evento en curso (al apagar el equipo o cambiar de usuario en la app).
+    /// No existe una pausa: el registro no se puede detener desde la app.
+    pub fn flush(&mut self) -> Result<()> {
         let t = self.now();
-        if paused && !self.paused {
-            if let Some(since) = self.idle_since.take() {
-                self.on_idle_return(since, t)?;
-            }
-            self.paused = true;
-            self.close(t)?;
-        } else if !paused {
-            self.paused = false;
+        if let Some(since) = self.idle_since.take() {
+            self.on_idle_return(since, t)?;
         }
-        Ok(())
+        self.close(t)
     }
 
     pub fn tick(&mut self) -> Result<()> {
         let t = self.now();
-        if self.paused {
-            return self.close(t);
-        }
         let paused = self.collector.session_paused();
         let idle = self.collector.idle_seconds();
         let idle_d = Duration::milliseconds((idle * 1000.0) as i64);

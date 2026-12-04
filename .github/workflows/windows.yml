@@ -1,4 +1,4 @@
-name: Next Time · Windows
+name: Next Time · Windows y macOS
 
 on:
   push:
@@ -62,3 +62,41 @@ jobs:
             target/release/nt-server.exe
             test.log
             build.log
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pruebas del agente en macOS
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo test -p nt-agent 2>&1 | tee test-macos.log
+
+      - name: Compilar la app para macOS
+        shell: bash
+        working-directory: frontend
+        run: |
+          npm ci
+          set -o pipefail
+          npx tauri build --bundles dmg 2>&1 | tee ../build-macos.log
+
+      - name: Publicar en la release "tauri-latest"
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tauri-latest
+          prerelease: true
+          files: |
+            target/release/bundle/dmg/*.dmg
+            test-macos.log
+            build-macos.log

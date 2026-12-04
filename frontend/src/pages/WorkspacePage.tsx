@@ -73,6 +73,7 @@ export function WorkspacePage() {
   const [manualMinutes, setManualMinutes] = useState('30')
   const [manualPhone, setManualPhone] = useState(false)
   const [manualNotes, setManualNotes] = useState('')
+  const [manualDay, setManualDay] = useState(todayIso())
 
   const [editBlock, setEditBlock] = useState<TimeBlock | null>(null)
   const [editHours, setEditHours] = useState('0')
@@ -240,6 +241,7 @@ export function WorkspacePage() {
     setManualMinutes('30')
     setManualPhone(false)
     setManualNotes('')
+    setManualDay(selectedDay)
     setManualOpen(true)
   }
 
@@ -248,7 +250,7 @@ export function WorkspacePage() {
     const secs = (Number(manualHours || 0) * 60 + Number(manualMinutes || 0)) * 60
     await runAction(async () => {
       await addManualBlock({
-        day: selectedDay,
+        day: manualDay,
         client_id: manualClientId ? Number(manualClientId) : null,
         process: manualProcess,
         seconds: secs,
@@ -256,6 +258,7 @@ export function WorkspacePage() {
         phone: manualPhone,
       })
       setManualOpen(false)
+      if (manualDay !== selectedDay) setSelectedDay(manualDay)
     }, 'Actividad manual agregada')
   }
 
@@ -624,6 +627,14 @@ export function WorkspacePage() {
             onChange={(e) => setManualProcess(e.target.value)}
             options={processOptions}
             value={manualProcess}
+          />
+          <GlassInput
+            label="Fecha"
+            max={todayIso()}
+            onChange={(e) => setManualDay(e.target.value)}
+            required
+            type="date"
+            value={manualDay}
           />
           <div className="hm-grid">
             <GlassInput

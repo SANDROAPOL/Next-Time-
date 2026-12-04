@@ -46,8 +46,53 @@ pub fn system_collector() -> Box<dyn Collector> {
     {
         Box::new(crate::windows::WindowsCollector::new())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        Box::new(crate::macos::MacCollector)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         Box::new(NullCollector)
+    }
+}
+
+/// Ruta del archivo abierto a partir de los argumentos del proceso (visores PDF, Bloc de
+/// notas, etc.): el primer argumento que sea un archivo existente y cuyo nombre aparezca en el título.
+pub fn path_from_args(args: &[String], title: &str, exists: impl Fn(&str) -> bool) -> String {
+    let t = title.to_lowercase();
+    for a in args.iter().skip(1) {
+        let a = a.trim_matches('"');
+        if a.starts_with('-') || a.starts_with('/') && a.len() < 4 {
+            continue;
+        }
+        let name = a.rsplit(['\\', '/']).next().unwrap_or("").to_lowercase();
+        if name.len() >= 3 && t.contains(&name) && exists(a) {
+            return a.to_string();
+        }
+    }
+    String::new()
+}
+
+/// Argumentos de línea de comando de un proceso (vacío si no se pueden leer).
+pub fn process_args(pid: u32) -> Vec<String> {
+    use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    let mut sys = System::new();
+    let pid = Pid::from_u32(pid);
+    sys.refresh_processes_specifics(ProcessesToUpdate::Some(&[pid]), true, ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always));
+    sys.process(pid)
+        .map(|p| p.cmd().iter().map(|s| s.to_string_lossy().to_string()).collect())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn path_from_command_line() {
+        let args: Vec<String> = ["AcroRd32.exe", "/A", r"Z:\Despacho\Clientes\RENACIDO\Recibos_Sem47.pdf"].iter().map(|s| s.to_string()).collect();
+        let p = path_from_args(&args, "Recibos_Sem47.pdf - Adobe Acrobat Reader", |_| true);
+        assert_eq!(p, r"Z:\Despacho\Clientes\RENACIDO\Recibos_Sem47.pdf");
+        assert_eq!(path_from_args(&args, "Otro.pdf - Adobe", |_| true), "");
+        assert_eq!(path_from_args(&args, "Recibos_Sem47.pdf - Adobe", |_| false), "");
     }
 }

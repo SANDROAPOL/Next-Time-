@@ -75,7 +75,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     } catch {
       // aunque falle la red, se cierra localmente
     }
-    void desktop('agent_logout')
+    // cerrar sesión solo cierra la ventana de consulta: el agente sigue registrando
     get().clear()
   },
 

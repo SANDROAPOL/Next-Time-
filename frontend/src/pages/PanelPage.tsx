@@ -1,4 +1,4 @@
-import { AlertTriangle, ExternalLink, Pause, Play } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Plus } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { BrandMark } from '../components/brand/BrandMark'
 import { MeetingButton } from '../components/MeetingButton'
@@ -10,7 +10,6 @@ import { formatHM, todayIso } from '../utils/formatTime'
 
 interface AgentStatus {
   tracking: boolean
-  paused: boolean
   idle: boolean
   queued: number
   app: string | null
@@ -58,7 +57,7 @@ export function PanelPage() {
     .slice(0, 4)
   const max = Math.max(1, ...top.map((b) => b.seconds))
 
-  const state = !status ? null : status.paused ? 'Pausado' : status.idle ? 'Fuera de la computadora' : status.tracking ? 'Registrando' : 'Esperando actividad'
+  const state = !status ? null : status.idle ? 'Fuera de la computadora' : status.tracking ? 'Registrando' : 'Esperando actividad'
 
   return (
     <div className="panel-shell">
@@ -67,7 +66,7 @@ export function PanelPage() {
         <div className="panel-who">
           <strong>{user?.name}</strong>
           {state && (
-            <small className={`panel-state panel-state--${status?.paused ? 'paused' : status?.idle ? 'idle' : 'live'}`}>
+            <small className={`panel-state panel-state--${status?.idle ? 'idle' : 'live'}`}>
               <span aria-hidden="true" /> {state}
             </small>
           )}
@@ -77,7 +76,7 @@ export function PanelPage() {
         </button>
       </header>
 
-      {status?.app && !status.paused && (
+      {status?.app && (
         <div className="panel-now" title={status.title || ''}>
           <span>{status.app}</span>
           <small>{status.title}</small>
@@ -118,14 +117,12 @@ export function PanelPage() {
         <MeetingButton compact onSaved={refresh} />
         <button
           className="glass-button glass-button--ghost glass-button--sm"
-          onClick={async () => {
-            await desktop('agent_pause', { paused: !status?.paused })
-            void refresh()
-          }}
+          onClick={() => void desktop('open_main')}
+          title="Agregar una actividad manual en tu día"
           type="button"
         >
-          {status?.paused ? <Play size={15} /> : <Pause size={15} />}
-          <span>{status?.paused ? 'Reanudar' : 'Pausar'}</span>
+          <Plus size={15} />
+          <span>Actividad manual</span>
         </button>
       </footer>
     </div>

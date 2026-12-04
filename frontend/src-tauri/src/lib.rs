@@ -5,6 +5,9 @@
 //!   local aleatorio por sesión; o, si se configura `server_url`, todo contra un servidor central.
 //! * Agente en segundo plano: ventana activa, inactividad, RDP y cola cifrada.
 //! * Icono junto al reloj, panel compacto, ventana completa y aviso de inactividad.
+//! * El registro NO se puede detener: no hay pausa ni opción de salir, cerrar ventanas solo
+//!   las esconde, cerrar sesión no apaga el agente, arranca con Windows y un proceso vigilante
+//!   (más una tarea programada) lo vuelve a abrir si alguien termina el proceso.
 
 use nt_agent::{Agent, AgentConfig, DirectSink, HttpSink, Queue, Signal, Sink};
 use nt_core::api::AppState;
@@ -13,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
@@ -33,14 +36,11 @@ struct Config {
     /// Sesión del agente (se renueva al iniciar sesión en la app).
     #[serde(default)]
     token: Option<String>,
-    #[serde(default)]
-    autostart_configured: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
 struct AgentStatus {
     tracking: bool,
-    paused: bool,
     idle: bool,
     queued: usize,
     app: Option<String>,
@@ -49,9 +49,8 @@ struct AgentStatus {
 }
 
 enum Cmd {
+    /// Inicio de sesión en la app: el agente registra a ese usuario.
     Login(String),
-    Logout,
-    Pause(bool),
 }
 
 struct Shared {
@@ -165,13 +164,20 @@ fn open_idle_window(app: &AppHandle, idle_id: i64, minutes: i64) {
     }
     let route = format!("#/idle/{idle_id}?minutes={minutes}");
     if let Ok(w) = with_route(app, "idle", &route)
-        .title("Next Time · ¿Qué hiciste?")
-        .inner_size(520.0, 470.0)
+        .title("Next Time · Tiempo inactivo")
+        .inner_size(560.0, 500.0)
         .resizable(false)
         .always_on_top(true)
+        .minimizable(false)
         .center()
         .build()
     {
+        // hay que elegir una de las tres acciones; la ventana se cierra sola al resolver
+        w.on_window_event(|e| {
+            if let WindowEvent::CloseRequested { api, .. } = e {
+                api.prevent_close();
+            }
+        });
         show(&w);
     }
 }
@@ -239,27 +245,14 @@ fn agent_loop(app: AppHandle, rx: Receiver<Cmd>) {
         let wait = running.as_ref().map(|(a, _)| a.cfg.sample_seconds).unwrap_or(2.0);
         match rx.recv_timeout(Duration::from_secs_f64(wait)) {
             Ok(Cmd::Login(token)) => {
+                // cambio de usuario en la app: se cierra lo del anterior y se sigue con el nuevo
                 if let Some((mut a, s)) = running.take() {
-                    let _ = a.set_paused(true);
+                    let _ = a.flush();
                     let _ = a.sync(s.as_ref());
                 }
                 running = start_agent(&shared, &token);
                 shared.cfg.lock().unwrap().token = Some(token);
                 shared.save_cfg();
-            }
-            Ok(Cmd::Logout) => {
-                if let Some((mut a, s)) = running.take() {
-                    let _ = a.set_paused(true);
-                    let _ = a.sync(s.as_ref());
-                }
-                shared.cfg.lock().unwrap().token = None;
-                shared.save_cfg();
-                *shared.status.lock().unwrap() = AgentStatus::default();
-            }
-            Ok(Cmd::Pause(p)) => {
-                if let Some((a, _)) = running.as_mut() {
-                    let _ = a.set_paused(p);
-                }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
@@ -290,8 +283,7 @@ fn agent_loop(app: AppHandle, rx: Receiver<Cmd>) {
             }
         }
         let status = AgentStatus {
-            tracking: agent.current_window().is_some() && !agent.is_paused() && !agent.is_idle(),
-            paused: agent.is_paused(),
+            tracking: agent.current_window().is_some() && !agent.is_idle(),
             idle: agent.is_idle(),
             queued: agent.queued(),
             app: agent.current_window().map(|w| nt_core::classifier::tool_for(&w.process_name, &w.url)),
@@ -300,7 +292,7 @@ fn agent_loop(app: AppHandle, rx: Receiver<Cmd>) {
         };
         let changed = {
             let mut cur = shared.status.lock().unwrap();
-            let changed = cur.tracking != status.tracking || cur.paused != status.paused || cur.idle != status.idle || cur.app != status.app;
+            let changed = cur.tracking != status.tracking || cur.idle != status.idle || cur.app != status.app;
             *cur = status.clone();
             changed
         };
@@ -308,7 +300,7 @@ fn agent_loop(app: AppHandle, rx: Receiver<Cmd>) {
             last_emit = Instant::now();
             let _ = app.emit("agent-status", status.clone());
             if let Some(tray) = app.tray_by_id("main") {
-                let label = if status.paused { "Pausado" } else if status.idle { "Fuera de la computadora" } else { "Registrando" };
+                let label = if status.idle { "Fuera de la computadora" } else { "Registrando" };
                 let _ = tray.set_tooltip(Some(format!("Next Time · {label}")));
             }
         }
@@ -327,16 +319,6 @@ fn agent_login(token: String, shared: tauri::State<Arc<Shared>>) {
 }
 
 #[tauri::command]
-fn agent_logout(shared: tauri::State<Arc<Shared>>) {
-    let _ = shared.tx.send(Cmd::Logout);
-}
-
-#[tauri::command]
-fn agent_pause(paused: bool, shared: tauri::State<Arc<Shared>>) {
-    let _ = shared.tx.send(Cmd::Pause(paused));
-}
-
-#[tauri::command]
 fn agent_status(shared: tauri::State<Arc<Shared>>) -> AgentStatus {
     shared.status.lock().unwrap().clone()
 }
@@ -351,10 +333,13 @@ fn open_main(app: AppHandle) {
 
 #[tauri::command]
 fn close_window(window: tauri::Window) {
-    if window.label() == "main" {
-        let _ = window.hide();
-    } else {
-        let _ = window.close();
+    match window.label() {
+        "main" => {
+            let _ = window.hide();
+        }
+        _ => {
+            let _ = window.destroy();
+        }
     }
 }
 
@@ -362,19 +347,11 @@ fn close_window(window: tauri::Window) {
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open_panel = MenuItem::with_id(app, "panel", "Ver mi día (panel)", true, None::<&str>)?;
     let open_full = MenuItem::with_id(app, "main", "Abrir Next Time", true, None::<&str>)?;
-    let pause = CheckMenuItem::with_id(app, "pause", "Pausar registro", true, false, None::<&str>)?;
-    let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
-    let autostart = CheckMenuItem::with_id(app, "autostart", "Iniciar con Windows", true, autostart_on, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Salir de Next Time", true, None::<&str>)?;
-    let menu = Menu::with_items(
-        app,
-        &[&open_panel, &open_full, &PredefinedMenuItem::separator(app)?, &pause, &autostart, &PredefinedMenuItem::separator(app)?, &quit],
-    )?;
-    let pause2 = pause.clone();
-    let autostart2 = autostart.clone();
+    let info = MenuItem::with_id(app, "info", "El registro está siempre activo", false, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open_panel, &open_full, &PredefinedMenuItem::separator(app)?, &info])?;
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().expect("icono"))
-        .tooltip("Next Time")
+        .tooltip("Next Time · Registrando")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
@@ -382,28 +359,84 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 toggle_panel(tray.app_handle());
             }
         })
-        .on_menu_event(move |app, event| match event.id.as_ref() {
+        .on_menu_event(|app, event| match event.id.as_ref() {
             "panel" => toggle_panel(app),
             "main" => open_main_window(app),
-            "pause" => {
-                let paused = pause2.is_checked().unwrap_or(false);
-                let _ = app.state::<Arc<Shared>>().tx.send(Cmd::Pause(paused));
-            }
-            "autostart" => {
-                let on = autostart2.is_checked().unwrap_or(false);
-                let al = app.autolaunch();
-                let _ = if on { al.enable() } else { al.disable() };
-            }
-            "quit" => {
-                let shared = app.state::<Arc<Shared>>();
-                let _ = shared.tx.send(Cmd::Pause(true));
-                std::thread::sleep(Duration::from_millis(400));
-                app.exit(0);
-            }
             _ => {}
         })
         .build(app)?;
     Ok(())
+}
+
+// ================================================================ que nadie lo pueda detener
+/// Argumento con el que la app se lanza a sí misma como vigilante.
+const WATCHDOG_ARG: &str = "--watchdog";
+
+fn pid_alive(pid: u32) -> bool {
+    use sysinfo::{Pid, ProcessesToUpdate, System};
+    let mut sys = System::new();
+    let pid = Pid::from_u32(pid);
+    sys.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+    sys.process(pid).is_some()
+}
+
+fn spawn_hidden(args: &[&str]) -> Option<std::process::Child> {
+    let exe = std::env::current_exe().ok()?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(args);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        cmd.creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS);
+    }
+    cmd.spawn().ok()
+}
+
+/// Modo vigilante: si la app principal termina (alguien la mata), la vuelve a abrir.
+fn run_watchdog(main_pid: u32) {
+    loop {
+        std::thread::sleep(Duration::from_secs(2));
+        if !pid_alive(main_pid) {
+            std::thread::sleep(Duration::from_secs(1));
+            let _ = spawn_hidden(&["--hidden"]);
+            return; // la nueva instancia lanza su propio vigilante
+        }
+    }
+}
+
+/// La app mantiene vivo a su vigilante (y el vigilante a la app).
+fn keep_watchdog_alive() {
+    std::thread::spawn(|| {
+        let me = std::process::id().to_string();
+        let mut child = spawn_hidden(&[WATCHDOG_ARG, &me]);
+        loop {
+            std::thread::sleep(Duration::from_secs(5));
+            let dead = match child.as_mut() {
+                Some(c) => !matches!(c.try_wait(), Ok(None)),
+                None => true,
+            };
+            if dead {
+                child = spawn_hidden(&[WATCHDOG_ARG, &me]);
+            }
+        }
+    });
+}
+
+/// Respaldo en Windows: tarea programada del usuario que cada minuto abre la app si no está
+/// corriendo (si ya corre, la instancia única ignora el arranque).
+fn ensure_scheduled_task() {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let Ok(exe) = std::env::current_exe() else { return };
+        let tr = format!("\"{}\" --hidden", exe.display());
+        let _ = std::process::Command::new("schtasks")
+            .args(["/Create", "/F", "/SC", "MINUTE", "/MO", "1", "/TN", "Next Time - vigilante", "/TR", &tr])
+            .creation_flags(0x0800_0000)
+            .output();
+    }
 }
 
 fn init_logging(dir: &std::path::Path) {
@@ -421,11 +454,23 @@ fn init_logging(dir: &std::path::Path) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let hidden = std::env::args().any(|a| a == "--hidden");
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(i) = args.iter().position(|a| a == WATCHDOG_ARG) {
+        if let Some(pid) = args.get(i + 1).and_then(|p| p.parse().ok()) {
+            run_watchdog(pid);
+        }
+        return;
+    }
+    let hidden = args.iter().any(|a| a == "--hidden");
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_main_window(app)))
+        // un segundo arranque abre la ventana, salvo los arranques automáticos (--hidden)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !args.iter().any(|a| a == "--hidden") {
+                open_main_window(app);
+            }
+        }))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
-        .invoke_handler(tauri::generate_handler![api_base, agent_login, agent_logout, agent_pause, agent_status, open_main, close_window])
+        .invoke_handler(tauri::generate_handler![api_base, agent_login, agent_status, open_main, close_window])
         .setup(move |app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
@@ -472,12 +517,10 @@ pub fn run() {
             });
             app.manage(shared.clone());
 
-            // la primera vez se registra para arrancar con Windows (se puede quitar desde el icono)
-            if !shared.cfg.lock().unwrap().autostart_configured {
-                let _ = app.autolaunch().enable();
-                shared.cfg.lock().unwrap().autostart_configured = true;
-                shared.save_cfg();
-            }
+            // arranque con Windows siempre activo (se vuelve a registrar en cada inicio)
+            let _ = app.autolaunch().enable();
+            ensure_scheduled_task();
+            keep_watchdog_alive();
 
             build_tray(app.handle())?;
             let handle = app.handle().clone();
@@ -492,11 +535,9 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar Next Time")
         .run(|_app, event| {
-            // cerrar todas las ventanas no cierra la app: sigue junto al reloj
-            if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
-                if code.is_none() {
-                    api.prevent_exit();
-                }
+            // la app no se cierra: ni al cerrar ventanas ni con Alt+F4 (sigue junto al reloj)
+            if let tauri::RunEvent::ExitRequested { api, .. } = event {
+                api.prevent_exit();
             }
         });
 }
