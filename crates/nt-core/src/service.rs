@@ -133,7 +133,8 @@ pub fn ingest_events(db: &mut Db, user_id: i64, events: &[AgentEvent]) -> R<Json
         if secs < 1 || C::is_system_process(&ev.process_name) {
             continue;
         }
-        let r = C::classify(&ev.process_name, &ev.window_title, &ev.file_path, &ev.url, &catalog, &learned);
+        let process_name = C::normalize_process(&ev.process_name, &ev.window_title);
+        let r = C::classify(&process_name, &ev.window_title, &ev.file_path, &ev.url, &catalog, &learned);
         let day: String = ev.start.chars().take(10).collect();
         let n = db.exec(
             "INSERT INTO events(user_id, agent_event_id, day, start_ts, end_ts, seconds, process_name, window_title,
@@ -141,7 +142,7 @@ pub fn ingest_events(db: &mut Db, user_id: i64, events: &[AgentEvent]) -> R<Json
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT(user_id, agent_event_id) DO NOTHING",
             p![
-                user_id, &ev.id, &day, &ev.start, &ev.end, secs, &ev.process_name, &ev.window_title, &ev.file_path,
+                user_id, &ev.id, &day, &ev.start, &ev.end, secs, &process_name, &ev.window_title, &ev.file_path,
                 &ev.url, r.client_id, r.level, r.process, &r.tool
             ],
         )?;

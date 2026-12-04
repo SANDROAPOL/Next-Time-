@@ -43,7 +43,27 @@ const TOOL_BY_PROCESS: &[(&str, &str)] = &[
     ("teams", "Teams"), ("ms-teams", "Teams"), ("microsoft teams", "Teams"), ("zoom", "Zoom"),
     ("webex", "Webex"), ("ciscowebexstart", "Webex"),
     ("notepad", "Bloc de notas"), ("xmlviewer", "Visor XML"),
+    // apps de la tienda de Windows (el agente ya entrega su proceso real)
+    ("calculatorapp", "Calculadora"), ("calculator", "Calculadora"), ("calc", "Calculadora"),
+    ("mspaint", "Paint"), ("paintapp", "Paint"), ("photos", "Fotos"), ("microsoft.photos", "Fotos"),
+    ("snippingtool", "Recortes"), ("screenclippinghost", "Recortes"), ("windowsterminal", "Terminal"),
+    ("hxoutlook", "Correo"), ("hxcalendarappimm", "Calendario"), ("wordpad", "WordPad"),
 ];
+
+/// Las apps de la tienda de Windows (Calculadora, Fotos, Correo...) corren dentro de
+/// `ApplicationFrameHost.exe`. Si el agente no pudo ver el proceso real (agentes anteriores o la app
+/// minimizada), se usa el título de la ventana, que es el nombre de la app ("Calculadora").
+pub fn normalize_process(process_name: &str, window_title: &str) -> String {
+    let p = process_name.trim().to_lowercase();
+    if p.strip_suffix(".exe").unwrap_or(&p) != "applicationframehost" {
+        return process_name.to_string();
+    }
+    // "Fotos - imagen.jpg" -> "Fotos"; "Calculadora" -> "Calculadora"
+    let t = window_title.trim();
+    let app = t.rsplit(['-', '–', '—']).next().unwrap_or("").trim();
+    let app = if app.is_empty() { t } else { app };
+    if app.is_empty() { "App de Windows".into() } else { app.to_string() }
+}
 pub const BROWSERS: [&str; 5] = ["Chrome", "Edge", "Firefox", "Safari", "Brave"];
 const ASPEL: [&str; 7] = ["COI", "NOI", "SAE", "Banco", "FACTURe", "Caja", "PROD"];
 /// Mensajería y correo: "Envío / Gestión de Información" (y se pueden englobar al cliente vecino).
@@ -649,6 +669,13 @@ mod tests {
     #[test]
     fn tools() {
         assert_eq!(tool_for("EXCEL.EXE", ""), "Excel");
+        assert_eq!(tool_for("CalculatorApp.exe", ""), "Calculadora");
+        assert_eq!(tool_for("mspaint.exe", ""), "Paint");
+        assert_eq!(normalize_process("ApplicationFrameHost.exe", "Calculadora"), "Calculadora");
+        assert_eq!(normalize_process("ApplicationFrameHost.exe", "imagen.jpg – Fotos"), "Fotos");
+        assert_eq!(normalize_process("ApplicationFrameHost.exe", ""), "App de Windows");
+        assert_eq!(tool_for(&normalize_process("ApplicationFrameHost.exe", "Calculadora"), ""), "Calculadora");
+        assert_eq!(normalize_process("EXCEL.EXE", "Libro1"), "EXCEL.EXE");
         assert_eq!(tool_for("chrome.exe", "https://web.whatsapp.com/"), "WhatsApp");
         assert_eq!(tool_for("NOI.exe", ""), "NOI");
         assert_eq!(tool_for("NOI10.exe", ""), "NOI");

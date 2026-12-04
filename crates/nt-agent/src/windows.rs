@@ -21,7 +21,8 @@ use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::{BSTR, GUID, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HWND};
+use windows::core::BOOL;
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM};
 use windows::Win32::System::Com::{
     CLSIDFromProgID, CoCreateInstance, CoInitializeEx, IDispatch, CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER,
     COINIT_APARTMENTTHREADED, DISPATCH_METHOD, DISPATCH_PROPERTYGET, DISPPARAMS,
@@ -43,7 +44,9 @@ use windows::Win32::UI::Accessibility::{
     UIA_ValueValuePropertyId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsHungAppWindow};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumChildWindows, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsHungAppWindow,
+};
 
 const BROWSERS: [&str; 5] = ["chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "opera.exe"];
 const LOCK_PROCESSES: [&str; 2] = ["lockapp.exe", "logonui.exe"];
@@ -362,6 +365,30 @@ impl WindowsCollector {
     }
 }
 
+/// Proceso real de una app de la tienda: la primera ventana hija que no es de ApplicationFrameHost.
+/// `EnumChildWindows` solo recorre ventanas; no envía mensajes a la otra aplicación.
+fn store_app_pid(frame: HWND, frame_pid: u32) -> Option<u32> {
+    struct Search {
+        frame_pid: u32,
+        found: u32,
+    }
+    unsafe extern "system" fn visit(child: HWND, lparam: LPARAM) -> BOOL {
+        let search = unsafe { &mut *(lparam.0 as *mut Search) };
+        let mut pid = 0u32;
+        unsafe { GetWindowThreadProcessId(child, Some(&mut pid)) };
+        if pid != 0 && pid != search.frame_pid {
+            search.found = pid;
+            return BOOL(0); // encontrada: se detiene el recorrido
+        }
+        BOOL(1)
+    }
+    let mut search = Search { frame_pid, found: 0 };
+    unsafe {
+        let _ = EnumChildWindows(Some(frame), Some(visit), LPARAM(&mut search as *mut Search as isize));
+    }
+    (search.found != 0).then_some(search.found)
+}
+
 impl Default for WindowsCollector {
     fn default() -> Self {
         Self::new()
@@ -386,7 +413,17 @@ impl Collector for WindowsCollector {
             }
             let mut pid = 0u32;
             GetWindowThreadProcessId(hwnd, Some(&mut pid));
-            let process_name = Self::process_name(pid);
+            let mut process_name = Self::process_name(pid);
+            // apps de la tienda (Calculadora, Fotos...): la ventana es de ApplicationFrameHost.exe y la
+            // app real está en una ventana hija de otro proceso
+            if process_name.eq_ignore_ascii_case("applicationframehost.exe") {
+                if let Some(real) = store_app_pid(hwnd, pid) {
+                    let name = Self::process_name(real);
+                    if !name.is_empty() {
+                        process_name = name;
+                    }
+                }
+            }
             if process_name.is_empty() || LOCK_PROCESSES.contains(&process_name.to_lowercase().as_str()) {
                 return None;
             }
