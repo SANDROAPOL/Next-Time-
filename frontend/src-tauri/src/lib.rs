@@ -228,8 +228,13 @@ fn start_agent(shared: &Shared, token: &str) -> Option<(Agent, Box<dyn Sink + Se
     )
     .map_err(|e| tracing::error!("no se pudo abrir la cola: {e}"))
     .ok()?;
-    let agent = Agent::new(cfg, nt_agent::system_collector(), queue, Box::new(nt_core::time::now_local));
-    tracing::info!("agente iniciado para el usuario {user_id}");
+    let mut agent = Agent::new(cfg, nt_agent::system_collector(), queue, Box::new(nt_core::time::now_local));
+    // "último latido": si Windows cerró la sesión o se apagó el equipo, se recupera lo que
+    // faltaba guardar y se pregunta por el tiempo fuera (o se pide el Corte de Día)
+    match agent.with_heartbeat(shared.data_dir.join(format!("heartbeat-{user_id}.json"))) {
+        Ok(r) => tracing::info!("agente iniciado para el usuario {user_id} ({r:?})"),
+        Err(e) => tracing::warn!("no se pudo recuperar el último latido: {e}"),
+    }
     Some((agent, make_sink(shared, token)))
 }
 

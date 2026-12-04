@@ -86,6 +86,29 @@ pub struct Agent {
     /// ids de inactividad que esperan decisión del usuario (se avisa al sincronizar)
     prompt_after_sync: Vec<(String, i64)>,
     check_cut_after_sync: bool,
+    /// Archivo del "último latido": se reescribe en cada muestreo.
+    heartbeat: Option<std::path::PathBuf>,
+}
+
+/// Estado mínimo que se guarda en cada muestreo para recuperarse si Windows cierra la
+/// sesión o se apaga el equipo sin avisar.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct Heartbeat {
+    /// Última vez que el agente estuvo vivo.
+    pub ts: String,
+    /// Ventana que se estaba registrando y desde cuándo (evento aún no guardado).
+    pub current: Option<(String, String, String, String, String)>,
+    /// Si ya estaba inactivo, desde cuándo.
+    pub idle_since: Option<String>,
+}
+
+/// Qué pasó al recuperar el último latido.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Recovery {
+    /// No había latido (primera vez).
+    Nothing,
+    /// Se recuperó lo pendiente; el tiempo fuera se resolvió con esta regla.
+    Recovered(PauseOutcome),
 }
 
 fn new_id() -> String {
@@ -112,6 +135,51 @@ impl Agent {
             signals: Vec::new(),
             prompt_after_sync: Vec::new(),
             check_cut_after_sync: true,
+            heartbeat: None,
+        }
+    }
+
+    /// Activa el "último latido" en `path` y recupera lo que quedó del arranque anterior.
+    pub fn with_heartbeat(&mut self, path: std::path::PathBuf) -> Result<Recovery> {
+        let previous = std::fs::read_to_string(&path).ok().and_then(|s| serde_json::from_str::<Heartbeat>(&s).ok());
+        self.heartbeat = Some(path);
+        let Some(hb) = previous else { return Ok(Recovery::Nothing) };
+        let last = nt_core::time::parse_ts(&hb.ts);
+        // 1. el evento que se estaba registrando cuando se cerró la sesión no se pierde
+        if let Some((process_name, window_title, file_path, url, start)) = hb.current {
+            let info = WindowInfo { process_name, window_title, file_path, url };
+            let start = nt_core::time::parse_ts(&start);
+            self.current = Some((info, start));
+            self.close(last)?;
+        }
+        // 2. el tiempo que estuvo apagado se trata como una pausa de sesión
+        let away_from = hb.idle_since.as_deref().map(nt_core::time::parse_ts).unwrap_or(last);
+        let now = self.now();
+        let outcome = if now <= away_from {
+            PauseOutcome::Microcut
+        } else {
+            self.handle_pause_return(away_from, now, PauseReason::SessionPaused)?
+        };
+        tracing::info!("recuperado tras cierre de sesión/apagado ({away_from} -> {now}): {outcome:?}");
+        self.write_heartbeat();
+        Ok(Recovery::Recovered(outcome))
+    }
+
+    fn write_heartbeat(&self) {
+        let Some(path) = &self.heartbeat else { return };
+        let hb = Heartbeat {
+            ts: iso(&self.now()),
+            current: self.current.as_ref().map(|(w, s)| {
+                (w.process_name.clone(), w.window_title.clone(), w.file_path.clone(), w.url.clone(), iso(s))
+            }),
+            idle_since: self.idle_since.map(|d| iso(&d)),
+        };
+        if let Ok(text) = serde_json::to_string(&hb) {
+            // escritura atómica: primero a un temporal y luego se renombra
+            let tmp = path.with_extension("tmp");
+            if std::fs::write(&tmp, text).is_ok() {
+                let _ = std::fs::rename(&tmp, path);
+            }
         }
     }
 
@@ -171,10 +239,18 @@ impl Agent {
         if let Some(since) = self.idle_since.take() {
             self.on_idle_return(since, t)?;
         }
-        self.close(t)
+        self.close(t)?;
+        self.write_heartbeat();
+        Ok(())
     }
 
     pub fn tick(&mut self) -> Result<()> {
+        let r = self.tick_inner();
+        self.write_heartbeat();
+        r
+    }
+
+    fn tick_inner(&mut self) -> Result<()> {
         let t = self.now();
         let paused = self.collector.session_paused();
         let idle = self.collector.idle_seconds();

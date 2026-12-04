@@ -37,11 +37,12 @@ use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowText
 const BROWSERS: [&str; 5] = ["chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "opera.exe"];
 const LOCK_PROCESSES: [&str; 2] = ["lockapp.exe", "logonui.exe"];
 const OFFICE: [&str; 2] = ["excel.exe", "winword.exe"];
+const BROWSER_URL_REFRESH: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub struct WindowsCollector {
     uia: Option<IUIAutomation>,
-    /// (hwnd, título) -> (url, ruta) ya resueltos
-    cache: HashMap<(isize, String), (String, String)>,
+    /// (hwnd, título) -> (url, ruta, cuándo se leyó)
+    cache: HashMap<(isize, String), (String, String, std::time::Instant)>,
 }
 
 /// Milisegundos transcurridos en aritmética modular de 32 bits (como la versión Python).
@@ -232,16 +233,23 @@ impl Collector for WindowsCollector {
             let title = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
 
             let key = (hwnd.0 as isize, title.clone());
-            let (url, file_path) = match self.cache.get(&key) {
-                Some(v) => v.clone(),
+            let is_browser = BROWSERS.contains(&process_name.to_lowercase().as_str());
+            let cached = self.cache.get(&key).cloned();
+            let (url, file_path) = match cached {
+                // en navegadores la URL se vuelve a leer cada 10 s (portales que no cambian el título)
+                Some((u, p, at)) if !is_browser || at.elapsed() < BROWSER_URL_REFRESH => (u, p),
+                Some((_, p, _)) => {
+                    let u = self.browser_url(hwnd);
+                    self.cache.insert(key, (u.clone(), p.clone(), std::time::Instant::now()));
+                    (u, p)
+                }
                 None => {
-                    let lower = process_name.to_lowercase();
-                    let url = if BROWSERS.contains(&lower.as_str()) { self.browser_url(hwnd) } else { String::new() };
+                    let url = if is_browser { self.browser_url(hwnd) } else { String::new() };
                     let path = Self::resolve_path(hwnd, pid, &process_name, &title);
                     if self.cache.len() > 500 {
                         self.cache.clear();
                     }
-                    self.cache.insert(key, (url.clone(), path.clone()));
+                    self.cache.insert(key, (url.clone(), path.clone(), std::time::Instant::now()));
                     (url, path)
                 }
             };

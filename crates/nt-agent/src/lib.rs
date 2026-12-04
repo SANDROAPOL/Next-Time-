@@ -72,6 +72,19 @@ mod tests {
         fn tick(&mut self) {
             self.agent.tick().unwrap();
         }
+        /// Simula que Windows cerró la sesión (el proceso muere sin aviso) y se vuelve a abrir.
+        fn kill_and_restart(&mut self) -> agent::Recovery {
+            let dir = self._dir.path().to_path_buf();
+            let q = Queue::open(&dir.join("q.db"), &dir.join("k")).unwrap();
+            let c2 = self.clock.clone();
+            let fresh = Agent::new(AgentConfig::default(), Box::new(Fake(self.fake.clone())), q, Box::new(move || *c2.lock().unwrap()));
+            drop(std::mem::replace(&mut self.agent, fresh));
+            self.agent.with_heartbeat(dir.join("heartbeat.json")).unwrap()
+        }
+        fn enable_heartbeat(&mut self) {
+            let p = self._dir.path().join("heartbeat.json");
+            assert_eq!(self.agent.with_heartbeat(p).unwrap(), agent::Recovery::Nothing);
+        }
         fn events(&mut self) -> Vec<serde_json::Value> {
             self.agent.queue.peek("event", 1000).unwrap()
         }
@@ -195,6 +208,68 @@ mod tests {
         assert_eq!(ev.len(), 2);
         assert_eq!(ev[0]["end"], "2026-11-25T00:00:00-06:00");
         assert_eq!(secs(&ev[1]), 120);
+    }
+
+    #[test]
+    fn logoff_mid_event_then_return_same_day_asks_what_happened() {
+        let mut r = Rig::new("2026-11-24T09:00:00-06:00");
+        r.enable_heartbeat();
+        r.win("EXCEL.EXE", "Nómina BS.xlsx - Excel");
+        r.tick();
+        r.adv(150);
+        r.tick(); // último latido a las 09:02:30; el evento aún no se guardaba
+        assert!(r.events().is_empty());
+        r.adv(40 * 60); // cerró sesión y regresó 40 min después
+        let rec = r.kill_and_restart();
+        assert_eq!(rec, agent::Recovery::Recovered(agent::PauseOutcome::Recoverable));
+        let ev = r.events();
+        assert_eq!(ev.len(), 1, "se recupera el tramo que no se había guardado");
+        assert_eq!(secs(&ev[0]), 150);
+        let idles = r.idles();
+        assert_eq!(idles.len(), 1);
+        assert_eq!(secs(&idles[0]), 40 * 60);
+        assert!(r.agent.wants_sync(), "se pregunta al usuario en cuanto vuelve");
+    }
+
+    #[test]
+    fn short_logoff_is_a_microcut_and_overnight_is_end_of_day() {
+        let mut r = Rig::new("2026-11-24T17:58:00-06:00");
+        r.enable_heartbeat();
+        r.win("COI.exe", "Empresa 04");
+        r.tick();
+        r.adv(60);
+        r.tick();
+        r.adv(60);
+        assert_eq!(r.kill_and_restart(), agent::Recovery::Recovered(agent::PauseOutcome::Microcut));
+        assert!(r.idles().is_empty());
+        r.win("COI.exe", "Empresa 04");
+        r.tick();
+        r.adv(30);
+        r.tick();
+        r.set("2026-11-25T08:30:00-06:00"); // apagó la computadora en la noche
+        assert_eq!(r.kill_and_restart(), agent::Recovery::Recovered(agent::PauseOutcome::Cutoff));
+        assert!(r.idles().is_empty(), "la noche no es tiempo muerto");
+        assert!(r.agent.wants_sync(), "pide el Corte de Día pendiente");
+        assert!(r.events().iter().all(|e| e["end"].as_str().unwrap() < "2026-11-25"));
+    }
+
+    #[test]
+    fn logoff_while_idle_counts_from_last_real_activity() {
+        let mut r = Rig::new("2026-11-24T09:00:00-06:00");
+        r.enable_heartbeat();
+        r.win("EXCEL.EXE", "a");
+        r.tick();
+        r.adv(600);
+        r.fake.lock().unwrap().idle = 400.0; // inactivo desde 09:03:20
+        r.tick();
+        r.adv(600);
+        r.tick();
+        r.adv(1200); // se cerró la sesión estando inactivo; vuelve a las 09:40
+        r.kill_and_restart();
+        let idles = r.idles();
+        assert_eq!(idles.len(), 1);
+        assert_eq!(idles[0]["start"], "2026-11-24T09:03:20-06:00");
+        assert_eq!(secs(&idles[0]), 36 * 60 + 40);
     }
 
     #[test]
