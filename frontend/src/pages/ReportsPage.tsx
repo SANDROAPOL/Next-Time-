@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { BarChart3, Clock3, DollarSign, Percent, ShieldAlert, TrendingUp } from 'lucide-react'
+import { BarChart3, Percent, ShieldAlert } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { ChartCard } from '../components/ui/ChartCard'
 import { EmptyState } from '../components/ui/EmptyState'
 import { GlassCard } from '../components/ui/GlassCard'
 import { SkeletonLoader } from '../components/ui/SkeletonLoader'
-import { StatCard } from '../components/ui/StatCard'
+import { CountUp } from '../components/motion/CountUp'
 import { fetchProfitability, fetchReportSummary } from '../services/timetrackerApi'
 import { useSessionStore } from '../store/sessionStore'
 import type { ProfitRow, ReportRow } from '../types/api'
-import { formatHM, monthStartIso, todayIso } from '../utils/formatTime'
+import { formatClockHM, formatHM, monthStartIso, todayIso } from '../utils/formatTime'
 
 const money = (n: number) => `$${n.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
@@ -63,31 +63,54 @@ export function ReportsPage() {
 
   return (
     <section className="page-stack">
-      <header className="page-intro">
+      <header className="ledger-head">
         <div>
-          <h2>Rentabilidad por cliente</h2>
-          <p className="page-description">
-            Ingreso = horas × tarifa del cliente. Costo = horas × costo por hora de cada contador. Solo cuenta lo confirmado.
+          <h1 className="ledger-title">Rentabilidad</h1>
+          <p className="ledger-date">
+            Ingreso = horas × tarifa del cliente. Costo = horas × costo por hora de cada persona. Solo cuenta lo confirmado.
           </p>
         </div>
-        <div className="day-controls">
-          <input aria-label="Fecha inicial" className="glass-input day-picker" onChange={(e) => setDateFrom(e.target.value)} type="date" value={dateFrom} />
-          <input aria-label="Fecha final" className="glass-input day-picker" onChange={(e) => setDateTo(e.target.value)} type="date" value={dateTo} />
+        <div className="ledger-total">
+          <small>Margen del periodo</small>
+          <strong className={totals.margin < 0 ? 'is-negative' : undefined}>
+            <CountUp format={money} value={totals.margin} />
+          </strong>
         </div>
       </header>
 
-      <div className="stats-grid">
-        <StatCard detail={`${profit.length} cliente(s)`} icon={<Clock3 size={18} />} label="Horas confirmadas" tone="violet" value={formatHM(totals.seconds)} />
-        <StatCard detail="Horas × tarifa" icon={<DollarSign size={18} />} label="Ingreso" tone="cyan" value={money(totals.revenue)} />
-        <StatCard detail="Horas × costo del contador" icon={<BarChart3 size={18} />} label="Costo" tone="pink" value={money(totals.cost)} />
-        <StatCard
-          detail={totals.pct === null ? 'Sin tarifas capturadas' : `${totals.pct.toFixed(1)} % del ingreso`}
-          icon={<TrendingUp size={18} />}
-          label="Margen"
-          tone="blue"
-          value={money(totals.margin)}
-        />
+      <div className="ledger-controls">
+        <div className="day-controls">
+          <input aria-label="Fecha inicial" className="glass-input day-picker" onChange={(e) => setDateFrom(e.target.value)} type="date" value={dateFrom} />
+          <span className="range-sep">a</span>
+          <input aria-label="Fecha final" className="glass-input day-picker" onChange={(e) => setDateTo(e.target.value)} type="date" value={dateTo} />
+        </div>
       </div>
+
+      <dl className="ledger-sums">
+        <div>
+          <dt>Horas confirmadas</dt>
+          <dd>
+            <CountUp format={formatClockHM} value={totals.seconds} />
+            <small>{profit.length} cliente(s)</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Ingreso (horas × tarifa)</dt>
+          <dd>
+            <CountUp format={money} value={totals.revenue} />
+          </dd>
+        </div>
+        <div>
+          <dt>Costo (horas × costo por hora)</dt>
+          <dd>
+            <CountUp format={money} value={totals.cost} />
+          </dd>
+        </div>
+        <div className={totals.pct !== null && totals.pct < 0 ? 'ledger-sums--alert' : undefined}>
+          <dt>Margen sobre el ingreso</dt>
+          <dd>{totals.pct === null ? 'Sin tarifas' : `${totals.pct.toFixed(1)} %`}</dd>
+        </div>
+      </dl>
 
       {loading ? (
         <GlassCard padding="md">

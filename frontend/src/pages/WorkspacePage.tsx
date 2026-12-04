@@ -15,7 +15,6 @@ import {
 } from 'lucide-react'
 import { ToolChip, ToolChips, isSystemTool } from '../components/ToolIcon'
 import { DayDonut, buildSlices, sliceKey, type DonutMode } from '../components/ledger/DayDonut'
-import { DayRibbon } from '../components/ledger/DayRibbon'
 import { CountUp } from '../components/motion/CountUp'
 import { inkFor } from '../utils/ledgerColors'
 import { EmptyState } from '../components/ui/EmptyState'
@@ -435,13 +434,6 @@ export function WorkspacePage() {
         </GlassCard>
       ) : (
         <>
-          <DayRibbon
-            blocks={blocks}
-            day={selectedDay}
-            deadTimes={deadTimes}
-            isToday={selectedDay === todayIso()}
-            timeline={dayData.timeline ?? []}
-          />
           <dl className="ledger-sums">
             <div>
               <dt>Confirmado</dt>

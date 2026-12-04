@@ -2071,3 +2071,12 @@ body {
 .member-form-row--wide-last {
   grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr);
 }
+
+/* tarjetas de cifras que queden en otras pantallas: línea recta arriba, sin esquinas */
+.stat-card {
+  border-radius: 0;
+}
+
+.ledger-total strong.is-negative {
+  color: var(--red);
+}
