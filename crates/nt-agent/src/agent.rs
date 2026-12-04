@@ -125,6 +125,16 @@ pub enum Recovery {
     Recovered(PauseOutcome),
 }
 
+/// `new` es la misma ventana que `cur` con un dato que faltaba: el título y el programa no cambian
+/// y solo se completó la URL o la ruta (en una pestaña nueva el título llega antes que la URL).
+fn fills_in(cur: &WindowInfo, new: &WindowInfo) -> bool {
+    let completes = |a: &str, b: &str| a == b || (a.is_empty() && !b.is_empty());
+    cur.process_name == new.process_name
+        && cur.window_title == new.window_title
+        && completes(&cur.url, &new.url)
+        && completes(&cur.file_path, &new.file_path)
+}
+
 fn new_id() -> String {
     hex::encode(rand::random::<[u8; 16]>())
 }
@@ -323,7 +333,12 @@ impl Agent {
         match &self.current {
             None => self.current = Some((info, t)),
             Some((cur, start)) => {
-                if cur.key() != info.key() {
+                if cur.key() != info.key() && fills_in(cur, &info) {
+                    // misma pestaña o libro: solo llegó la URL o la ruta que aún se estaba leyendo
+                    let start = *start;
+                    self.current = Some((info, start));
+                } else if cur.key() != info.key() {
+                    // otra ventana, otra pestaña (cambia el título) u otro libro: bloque nuevo
                     self.close(t)?;
                     self.current = Some((info, t));
                 } else if (t - *start).num_seconds() >= MAX_EVENT_SECONDS || t.date_naive() != start.date_naive() {

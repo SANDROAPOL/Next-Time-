@@ -60,6 +60,8 @@ enum Cmd {
     Login(String),
     /// Respuesta del usuario al aviso de inactividad (id local de la cola).
     Decide(String, IdleDecision),
+    /// Windows avisó que cambió la ventana activa o su título: muestrear ya.
+    Wake,
 }
 
 struct Shared {
@@ -336,7 +338,7 @@ fn agent_loop(app: AppHandle, rx: Receiver<Cmd>) {
                     last_sync = Instant::now() - SYNC_EVERY; // se intenta subir ya
                 }
             }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Ok(Cmd::Wake) | Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
         }
         let Some(r) = running.as_mut() else { continue };
@@ -657,6 +659,13 @@ pub fn run() {
             tracing::info!("API en {api_base}");
 
             let (tx, rx) = mpsc::channel();
+            #[cfg(windows)]
+            {
+                let wake = tx.clone();
+                nt_agent::windows::watch_focus(move || {
+                    let _ = wake.send(Cmd::Wake);
+                });
+            }
             let shared = Arc::new(Shared {
                 cfg: Mutex::new(cfg),
                 cfg_path,

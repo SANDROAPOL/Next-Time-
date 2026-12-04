@@ -40,12 +40,15 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::System::Variant::{VARIANT, VT_BSTR, VT_DISPATCH, VT_I4, VT_I8};
 use windows::Win32::UI::Accessibility::{
+    SetWinEventHook, HWINEVENTHOOK,
     CUIAutomation, IUIAutomation, TreeScope_Descendants, UIA_ControlTypePropertyId, UIA_EditControlTypeId,
     UIA_ValueValuePropertyId,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsHungAppWindow,
+    DispatchMessageW, EnumChildWindows, GetForegroundWindow, GetMessageW, GetWindowTextW, GetWindowThreadProcessId,
+    IsHungAppWindow, TranslateMessage, CHILDID_SELF, EVENT_OBJECT_NAMECHANGE, EVENT_SYSTEM_FOREGROUND, MSG, OBJID_WINDOW,
+    WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS,
 };
 
 const BROWSERS: [&str; 5] = ["chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "opera.exe"];
@@ -362,6 +365,65 @@ impl WindowsCollector {
             cache.clear();
         }
         cache.get(&key).map(|f| (f.url.clone(), f.path.clone())).or(have).unwrap_or_default()
+    }
+}
+
+// ---------------------------------------------------------------- aviso de cambio de ventana
+/// Función que despierta al agente; se fija una sola vez.
+static WAKE: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>> = std::sync::OnceLock::new();
+/// Último aviso (ms desde el arranque): no más de uno cada 250 ms.
+static LAST_WAKE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+unsafe extern "system" fn on_win_event(
+    _hook: HWINEVENTHOOK,
+    event: u32,
+    hwnd: HWND,
+    id_object: i32,
+    id_child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    // cambio de título: solo cuenta el de la ventana activa (pestaña o libro nuevo), no sus controles
+    if event == EVENT_OBJECT_NAMECHANGE
+        && (id_object != OBJID_WINDOW.0 || id_child != CHILDID_SELF as i32 || unsafe { GetForegroundWindow() } != hwnd)
+    {
+        return;
+    }
+    let now = unsafe { GetTickCount64() };
+    let last = LAST_WAKE.load(std::sync::atomic::Ordering::Relaxed);
+    if now.saturating_sub(last) < 250 {
+        return; // el muestreo de cada 2 s alcanza lo que se salte aquí
+    }
+    LAST_WAKE.store(now, std::sync::atomic::Ordering::Relaxed);
+    if let Some(wake) = WAKE.get() {
+        wake();
+    }
+}
+
+/// Windows avisa en cuanto cambia la ventana activa o su título (otra pestaña, otro libro de Excel)
+/// y se llama a `wake` para muestrear en ese momento. Los avisos llegan fuera del proceso de la otra
+/// aplicación (`WINEVENT_OUTOFCONTEXT`): no se inyecta nada ni se le envían mensajes.
+pub fn watch_focus(wake: impl Fn() + Send + Sync + 'static) {
+    if WAKE.set(Box::new(wake)).is_err() {
+        return;
+    }
+    let spawned = std::thread::Builder::new().name("nt-foco".into()).spawn(|| unsafe {
+        let flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+        let fg = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(on_win_event), 0, 0, flags);
+        let name = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, None, Some(on_win_event), 0, 0, flags);
+        if fg.is_invalid() && name.is_invalid() {
+            tracing::warn!("sin avisos de cambio de ventana; se sigue con el muestreo");
+            return;
+        }
+        // los avisos llegan por la cola de mensajes de este hilo
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    });
+    if let Err(e) = spawned {
+        tracing::warn!("no se pudo iniciar el aviso de cambio de ventana: {e}");
     }
 }
 

@@ -387,4 +387,56 @@ mod tests {
         assert_eq!(blocks[0]["client_id"], 1);
         assert_eq!(blocks[0]["total_seconds"], 200); // 600 s - 400 s de inactividad
     }
+
+    #[test]
+    fn tab_and_workbook_changes_split_blocks_without_ghost_events() {
+        let mut r = Rig::new("2026-12-04T10:00:00-06:00");
+        let tab = |r: &Rig, title: &str, url: &str| {
+            r.fake.lock().unwrap().info = Some(WindowInfo {
+                process_name: "chrome.exe".into(),
+                window_title: title.into(),
+                url: url.into(),
+                ..Default::default()
+            });
+        };
+        // pestaña del SAT: el título llega antes que la URL (primera muestra sin URL)
+        tab(&r, "Portal SAT - Google Chrome", "");
+        r.tick();
+        r.adv(2);
+        tab(&r, "Portal SAT - Google Chrome", "https://portalcfdi.facturaelectronica.sat.gob.mx/");
+        r.tick();
+        r.adv(718); // 10:12
+        // misma ventana de Chrome, otra pestaña: Gmail
+        tab(&r, "Recibidos - Gmail - Google Chrome", "");
+        r.tick();
+        r.adv(2);
+        tab(&r, "Recibidos - Gmail - Google Chrome", "https://mail.google.com/mail/u/0/");
+        r.tick();
+        r.adv(478); // 10:20
+        tab(&r, "Portal SAT - Google Chrome", "https://portalcfdi.facturaelectronica.sat.gob.mx/");
+        r.tick();
+        r.adv(600); // 10:30
+        // Excel: cambio de libro sin cambiar de programa
+        r.win("EXCEL.EXE", "Nómina Planeta Verde.xlsx - Excel");
+        r.tick();
+        r.adv(300);
+        r.win("EXCEL.EXE", "IVA Ferretera.xlsx - Excel");
+        r.tick();
+        r.adv(120);
+        r.agent.flush().unwrap();
+
+        let ev = r.events();
+        let got: Vec<(String, String, i64)> = ev
+            .iter()
+            .map(|e| (e["window_title"].as_str().unwrap().to_string(), e["url"].as_str().unwrap_or("").to_string(), secs(e)))
+            .collect();
+        assert_eq!(got.len(), 5, "{got:?}");
+        assert_eq!((got[0].0.as_str(), got[0].2), ("Portal SAT - Google Chrome", 720));
+        assert!(got[0].1.contains("sat.gob.mx"), "la URL completa el mismo bloque: {got:?}");
+        assert_eq!((got[1].0.as_str(), got[1].2), ("Recibidos - Gmail - Google Chrome", 480));
+        assert!(got[1].1.contains("mail.google.com"));
+        assert_eq!(got[2].2, 600);
+        assert_eq!((got[3].0.as_str(), got[3].2), ("Nómina Planeta Verde.xlsx - Excel", 300));
+        assert_eq!((got[4].0.as_str(), got[4].2), ("IVA Ferretera.xlsx - Excel", 120));
+    }
 }
