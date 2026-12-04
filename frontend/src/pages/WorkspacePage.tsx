@@ -96,12 +96,13 @@ export function WorkspacePage() {
   const [cutOpen, setCutOpen] = useState(false)
   const [cutNotes, setCutNotes] = useState('')
 
-  const loadAll = useCallback(async () => {
+  /** silent = actualización automática: sin pantalla de carga y sin perder la selección. */
+  const loadAll = useCallback(async (silent = false) => {
     if (!token) {
       setLoading(false)
       return
     }
-    setLoading(true)
+    if (!silent) setLoading(true)
     try {
       const [dayRes, cutsRes, clientsRes, procsRes] = await Promise.all([
         fetchDay(selectedDay),
@@ -113,11 +114,11 @@ export function WorkspacePage() {
       setPendingCuts(cutsRes.days)
       setClients(clientsRes)
       setProcesses(procsRes)
-      setSelectedIds([])
+      if (!silent) setSelectedIds([])
     } catch {
-      setDayData(null)
+      if (!silent) setDayData(null)
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }, [selectedDay, token])
 
@@ -126,6 +127,22 @@ export function WorkspacePage() {
       void loadAll()
     }
   }, [initialized, loadAll])
+
+  // Tiempo real: el día de hoy se refresca solo cada 10 s, salvo mientras se edita algo
+  const editing =
+    manualOpen || editBlock !== null || splitTarget !== null || idleTarget !== null || cutOpen || busy
+  useEffect(() => {
+    if (!initialized || selectedDay !== todayIso() || editing) return
+    const tick = () => {
+      if (!document.hidden) void loadAll(true)
+    }
+    const t = window.setInterval(tick, 10_000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      window.clearInterval(t)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [initialized, selectedDay, editing, loadAll])
 
   const activeClients = useMemo(
     () => clients.filter((c) => Boolean(c.active)),

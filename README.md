@@ -139,6 +139,10 @@ Genera `dist\TimeTracker\TimeTracker.exe` listo para instalarse en `C:\Program F
 
 ## Motor de Clasificación (Cascada + Etapa 2)
 
+**Proceso por tipo de programa** (cuando el título no lo decide): NOI y SUA → Nóminas; COI, Banco, DIOT y DeclaraSAT → Contabilidad e Impuestos; SAE, FACTURe y Caja → Facturación; Teams, Zoom, Meet y Webex → Llamadas y Reuniones; WhatsApp y correo → Envío. Las siglas de Aspel solo cuentan como nombre exacto del ejecutable (`NOI.exe`, `NOI10.exe`, `AspelNOI.exe`), no dentro de otro nombre.
+
+**Tiempo real**: el agente corta los eventos cada minuto y sube cada 10 s; *Mi Track* (día de hoy) se refresca solo cada 10 s sin pantalla de carga y se detiene mientras editas.
+
 1. **Nivel 1 — Ruta de carpeta**: coincidencia exacta con las carpetas raíz configuradas para el cliente.
 2. **Nivel 2 — Encabezado de sistema / portal**: número de empresa, razón social o RFC en Aspel (`COI`, `NOI`, `SAE`) o portales fiscales (`SAT`, `IMSS/IDSE`, `INFONAVIT`).
 3. **Nivel 2.5 (Etapa 2) — Reglas aprendidas del historial (`learned_rules`)**: cuando un contador o administrador reasigna un archivo, URL o documento específico a un cliente, el motor memoriza su firma SHA-256 y clasifica automáticamente futuras apariciones (excluyendo estrictamente ventanas genéricas como `"WhatsApp"`, `"Outlook"` o `"Bandeja de entrada"` para evitar falsos positivos).

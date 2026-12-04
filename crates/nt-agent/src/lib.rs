@@ -98,21 +98,22 @@ mod tests {
     }
 
     #[test]
-    fn window_changes_and_five_minute_chunks() {
+    fn window_changes_and_one_minute_chunks() {
         let mut r = Rig::new("2026-11-24T09:00:00-06:00");
         r.win("EXCEL.EXE", "Nómina BS.xlsx - Excel");
         r.tick();
-        for _ in 0..4 {
-            r.adv(120);
+        for _ in 0..3 {
+            r.adv(40);
             r.tick();
         }
         r.win("NOI.exe", "Empresa 04 - BS");
         r.adv(30);
         r.tick();
         let ev = r.events();
+        // corte al primer muestreo después de 1 min (80 s) y luego el cambio de ventana
         assert_eq!(ev.len(), 2, "{ev:?}");
-        assert_eq!(secs(&ev[0]), 360); // corte a los 5 min (al siguiente muestreo)
-        assert_eq!(secs(&ev[1]), 150);
+        assert_eq!(secs(&ev[0]), 80);
+        assert_eq!(secs(&ev[1]), 70);
         assert_eq!(ev[1]["window_title"], "Nómina BS.xlsx - Excel");
     }
 
@@ -218,15 +219,15 @@ mod tests {
         r.enable_heartbeat();
         r.win("EXCEL.EXE", "Nómina BS.xlsx - Excel");
         r.tick();
-        r.adv(150);
-        r.tick(); // último latido a las 09:02:30; el evento aún no se guardaba
+        r.adv(50);
+        r.tick(); // último latido a las 09:00:50; el evento aún no se guardaba
         assert!(r.events().is_empty());
         r.adv(40 * 60); // cerró sesión y regresó 40 min después
         let rec = r.kill_and_restart();
         assert_eq!(rec, agent::Recovery::Recovered(agent::PauseOutcome::Recoverable));
         let ev = r.events();
         assert_eq!(ev.len(), 1, "se recupera el tramo que no se había guardado");
-        assert_eq!(secs(&ev[0]), 150);
+        assert_eq!(secs(&ev[0]), 50);
         let idles = r.idles();
         assert_eq!(idles.len(), 1);
         assert_eq!(secs(&idles[0]), 40 * 60);

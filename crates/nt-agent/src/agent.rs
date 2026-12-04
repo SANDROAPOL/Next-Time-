@@ -2,7 +2,8 @@
 //! desconexiones RDP, fin de jornada y sincronización con la base central.
 //!
 //! Reglas (iguales a la versión Python):
-//! * Mismo proceso/título/archivo/URL = mismo evento; se corta cada 5 min y a medianoche.
+//! * Mismo proceso/título/archivo/URL = mismo evento; se corta cada minuto (para verlo casi en
+//!   tiempo real en Mi Track) y a medianoche. La consolidación los vuelve a juntar en bloques.
 //! * Inactividad ≥ umbral: el reloj se detiene en el último momento con actividad real.
 //! * Microcorte RDP (< 2 min): se reanuda en silencio.
 //! * Pausa (desde 2 min en RDP o desde el umbral de inactividad) dentro del mismo día, dure lo
@@ -19,7 +20,7 @@ use nt_core::time::iso;
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
-pub const MAX_EVENT_SECONDS: i64 = 300;
+pub const MAX_EVENT_SECONDS: i64 = 60;
 
 #[derive(Debug, Clone)]
 pub struct AgentConfig {

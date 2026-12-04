@@ -22,7 +22,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
-const SYNC_EVERY: Duration = Duration::from_secs(15);
+const SYNC_EVERY: Duration = Duration::from_secs(10);
 
 // ================================================================ configuración
 /// `%APPDATA%\mx.nexttime.app\config.json`

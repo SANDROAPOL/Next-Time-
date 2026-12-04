@@ -32,7 +32,7 @@ pub const SUBSTANTIVE: [&str; 3] = [NOMINAS, IMPUESTOS, FACTURACION];
 // ---------------------------------------------------------------- herramientas
 const TOOL_BY_PROCESS: &[(&str, &str)] = &[
     ("excel", "Excel"), ("winword", "Word"), ("microsoft excel", "Excel"), ("microsoft word", "Word"),
-    ("coi", "COI"), ("aspelcoi", "COI"), ("noi", "NOI"), ("aspelnoi", "NOI"), ("sae", "SAE"), ("aspelsae", "SAE"),
+    ("contpaq", "CONTPAQi"), ("contpaqi", "CONTPAQi"), ("sua", "SUA"), ("diot", "DIOT"), ("declarasat", "DeclaraSAT"),
     ("acrobat", "PDF"), ("acrord32", "PDF"), ("foxitpdfreader", "PDF"), ("foxitreader", "PDF"),
     ("sumatrapdf", "PDF"), ("preview", "PDF"), ("vista previa", "PDF"), ("adobe acrobat reader", "PDF"),
     ("chrome", "Chrome"), ("google chrome", "Chrome"), ("msedge", "Edge"), ("microsoft edge", "Edge"),
@@ -41,17 +41,32 @@ const TOOL_BY_PROCESS: &[(&str, &str)] = &[
     ("outlook", "Outlook"), ("microsoft outlook", "Outlook"), ("olk", "Outlook"), ("mail", "Correo"),
     ("thunderbird", "Correo"), ("explorer", "Explorador"), ("finder", "Explorador"),
     ("teams", "Teams"), ("ms-teams", "Teams"), ("microsoft teams", "Teams"), ("zoom", "Zoom"),
+    ("webex", "Webex"), ("ciscowebexstart", "Webex"),
     ("notepad", "Bloc de notas"), ("xmlviewer", "Visor XML"),
 ];
 pub const BROWSERS: [&str; 5] = ["Chrome", "Edge", "Firefox", "Safari", "Brave"];
-const ASPEL: [&str; 3] = ["COI", "NOI", "SAE"];
-const COMM_TOOLS: [&str; 5] = ["WhatsApp", "Outlook", "Correo", "Gmail", "Teams"];
+const ASPEL: [&str; 7] = ["COI", "NOI", "SAE", "Banco", "FACTURe", "Caja", "PROD"];
+/// Mensajería y correo: "Envío / Gestión de Información" (y se pueden englobar al cliente vecino).
+const COMM_TOOLS: [&str; 4] = ["WhatsApp", "Outlook", "Correo", "Gmail"];
+/// Videollamadas: "Llamadas y Reuniones".
+const MEETING_TOOLS: [&str; 4] = ["Teams", "Zoom", "Meet", "Webex"];
+/// Claves de 3-4 letras: solo cuentan como nombre exacto del ejecutable (o con "aspel" / versión),
+/// para que "Coincidir.exe" o "NoiseTool.exe" no se tomen como Aspel.
+const ASPEL_EXE: &[(&str, &str)] = &[
+    ("coi", "COI"), ("noi", "NOI"), ("sae", "SAE"), ("banco", "Banco"), ("fact", "FACTURe"),
+    ("facture", "FACTURe"), ("caja", "Caja"), ("prod", "PROD"),
+];
 
 const WEB_TOOLS: &[(&str, &str)] = &[
     ("web.whatsapp.com", "WhatsApp"),
     ("mail.google.com", "Gmail"),
     ("outlook.office.com", "Outlook"),
     ("outlook.live.com", "Outlook"),
+    ("meet.google.com", "Meet"),
+    ("teams.microsoft.com", "Teams"),
+    ("teams.live.com", "Teams"),
+    ("zoom.us", "Zoom"),
+    ("webex.com", "Webex"),
 ];
 
 // ---------------------------------------------------------------- portales
@@ -76,7 +91,8 @@ const PROCESS_KEYWORDS: &[(&str, &[&str])] = &[
         &["impuesto", "impuestos", "declaracion", "declaraciones", "provisional", "anual", "diot",
           "opinion de cumplimiento", "papel de trabajo", "papel trabajo", "iva", "isr", "xml", "balanza",
           "contabilidad electronica", "conciliacion bancaria", "poliza", "polizas", "estados financieros",
-          "estado de cuenta", "auxiliar", "depreciacion", "declarasat", "buzon tributario"],
+          "estado de cuenta", "auxiliar", "depreciacion", "declarasat", "buzon tributario", "contabilidad",
+          "bancos"],
     ),
 ];
 const PROCESS_TIEBREAK: [&str; 3] = [NOMINAS, FACTURACION, IMPUESTOS];
@@ -207,7 +223,11 @@ pub fn tool_for(process_name: &str, url: &str) -> String {
     if let Some((_, t)) = TOOL_BY_PROCESS.iter().find(|(k, _)| *k == p) {
         return t.to_string();
     }
-    if let Some((_, t)) = TOOL_BY_PROCESS.iter().find(|(k, _)| p.contains(k)) {
+    if let Some(t) = aspel_tool(&p) {
+        return t.to_string();
+    }
+    // coincidencia parcial solo con nombres largos ("excel" en "excel_x64"), nunca con siglas
+    if let Some((_, t)) = TOOL_BY_PROCESS.iter().find(|(k, _)| k.len() >= 5 && p.contains(k)) {
         return t.to_string();
     }
     if process_name.is_empty() {
@@ -215,6 +235,20 @@ pub fn tool_for(process_name: &str, url: &str) -> String {
     } else {
         process_name.rsplit_once('.').map(|(a, _)| a).unwrap_or(process_name).to_string()
     }
+}
+
+/// Ejecutables de Aspel: "noi", "NOI10", "aspelnoi", "Aspel-NOI 11", "coiwin"...
+fn aspel_tool(stem: &str) -> Option<&'static str> {
+    let s: String = stem.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let s = s.strip_prefix("aspel").unwrap_or(&s);
+    let s = s.trim_end_matches(|c: char| c.is_ascii_digit());
+    let s = s.strip_suffix("win").unwrap_or(s);
+    let s = s.trim_end_matches(|c: char| c.is_ascii_digit());
+    ASPEL_EXE.iter().find(|(k, _)| *k == s).map(|(_, t)| *t)
+}
+
+pub fn is_meeting(tool: &str) -> bool {
+    MEETING_TOOLS.contains(&tool)
 }
 
 pub fn is_portal(url: &str) -> bool {
@@ -462,9 +496,10 @@ pub fn level3_keywords(title: &str, file_path: &str, url: &str, catalog: &[Compi
 // ================================================================ proceso
 pub fn detect_process(tool: &str, title: &str, file_path: &str, url: &str) -> Option<&'static str> {
     match tool {
-        "NOI" => return Some(NOMINAS),
-        "COI" => return Some(IMPUESTOS),
-        "SAE" => return Some(FACTURACION),
+        // el programa decide cuando por sí mismo es de un solo proceso
+        "NOI" | "SUA" => return Some(NOMINAS),
+        "COI" | "Banco" | "DIOT" | "DeclaraSAT" => return Some(IMPUESTOS),
+        "SAE" | "FACTURe" | "Caja" => return Some(FACTURACION),
         _ => {}
     }
     let (host, path) = url_host_path(url);
@@ -501,6 +536,10 @@ pub fn detect_process(tool: &str, title: &str, file_path: &str, url: &str) -> Op
         if SAT_DOMAINS.iter().any(|d| host.contains(d)) {
             return Some(IMPUESTOS);
         }
+    }
+    // reunión o llamada por el título (p. ej. "Llamada con Planeta Verde")
+    if ["reunion", "llamada", "videollamada", "junta", "meeting"].iter().any(|k| word_in(&text, k)) || is_meeting(tool) {
+        return Some(LLAMADAS);
     }
     if is_comm(tool) {
         return Some(ENVIO);
@@ -598,6 +637,14 @@ mod tests {
         assert_eq!(tool_for("EXCEL.EXE", ""), "Excel");
         assert_eq!(tool_for("chrome.exe", "https://web.whatsapp.com/"), "WhatsApp");
         assert_eq!(tool_for("NOI.exe", ""), "NOI");
+        assert_eq!(tool_for("NOI10.exe", ""), "NOI");
+        assert_eq!(tool_for("AspelSAE.exe", ""), "SAE");
+        assert_eq!(tool_for("COIWIN.EXE", ""), "COI");
+        assert_eq!(tool_for("BANCO.exe", ""), "Banco");
+        // siglas dentro de otro nombre ya no se confunden con Aspel
+        assert_eq!(tool_for("Coincidir.exe", ""), "Coincidir");
+        assert_eq!(tool_for("NoiseTool.exe", ""), "NoiseTool");
+        assert_eq!(tool_for("chrome.exe", "https://meet.google.com/abc-defg-hij"), "Meet");
         assert_eq!(tool_for("Raro.exe", ""), "Raro");
         assert_eq!(tool_for("", ""), "Otro");
     }
@@ -627,6 +674,18 @@ mod tests {
 
         let r = classify("WhatsApp.exe", "WhatsApp", "", "", &cat, &none);
         assert_eq!((r.client_id, r.process.as_deref()), (None, Some(ENVIO)));
+
+        // proceso por tipo de programa
+        let p = |exe: &str, title: &str, url: &str| classify(exe, title, "", url, &cat, &none).process;
+        assert_eq!(p("Zoom.exe", "Zoom", "").as_deref(), Some(LLAMADAS));
+        assert_eq!(p("ms-teams.exe", "Chat | Microsoft Teams", "").as_deref(), Some(LLAMADAS));
+        assert_eq!(p("chrome.exe", "Meet", "https://meet.google.com/abc").as_deref(), Some(LLAMADAS));
+        assert_eq!(p("BANCO.exe", "Aspel-BANCO 6.0", "").as_deref(), Some(IMPUESTOS));
+        assert_eq!(p("SUA.exe", "SUA", "").as_deref(), Some(NOMINAS));
+        assert_eq!(p("EXCEL.EXE", "Llamada con cliente.xlsx - Excel", "").as_deref(), Some(LLAMADAS));
+        // las palabras de un proceso sustantivo pesan más que "reunión"
+        assert_eq!(p("WINWORD.EXE", "Minuta reunión nómina.docx - Word", "").as_deref(), Some(NOMINAS));
+        assert_eq!(p("Coincidir.exe", "Coincidir", "").as_deref(), None);
     }
 
     #[test]

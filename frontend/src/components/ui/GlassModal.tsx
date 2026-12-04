@@ -18,20 +18,28 @@ export function GlassModal({
   title,
 }: GlassModalProps) {
   const panelRef = useRef<HTMLDivElement>(null)
+  // onClose suele llegar como función nueva en cada render: se guarda aparte para que el
+  // efecto de abajo NO se repita al escribir (antes robaba el foco en cada tecla)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useEffect(() => {
     if (!open) return
     const previousFocus = document.activeElement
-    panelRef.current?.focus()
+    // foco al primer campo, una sola vez al abrir
+    const first = panelRef.current?.querySelector<HTMLElement>(
+      '.modal-content input:not([disabled]), .modal-content textarea:not([disabled]), .modal-content select:not([disabled])',
+    )
+    ;(first ?? panelRef.current)?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') onCloseRef.current()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.removeEventListener('keydown', onKeyDown)
       if (previousFocus instanceof HTMLElement) previousFocus.focus()
     }
-  }, [onClose, open])
+  }, [open])
 
   return (
     <AnimatePresence>
@@ -42,7 +50,7 @@ export function GlassModal({
           exit={{ opacity: 0 }}
           initial={{ opacity: 0 }}
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget) onClose()
+            if (event.target === event.currentTarget) onCloseRef.current()
           }}
         >
           <motion.section
