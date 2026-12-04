@@ -129,7 +129,8 @@ pub fn ingest_events(db: &mut Db, user_id: i64, events: &[AgentEvent]) -> R<Json
     let mut inserted = 0;
     for ev in events {
         let secs = seconds_between(&ev.start, &ev.end);
-        if secs < 1 {
+        // procesos del sistema (agentes anteriores los mandaban): no son actividad
+        if secs < 1 || C::is_system_process(&ev.process_name) {
             continue;
         }
         let r = C::classify(&ev.process_name, &ev.window_title, &ev.file_path, &ev.url, &catalog, &learned);

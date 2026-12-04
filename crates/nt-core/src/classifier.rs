@@ -251,6 +251,20 @@ pub fn is_meeting(tool: &str) -> bool {
     MEETING_TOOLS.contains(&tool)
 }
 
+/// Procesos de Windows que no son trabajo: buscador, menú Inicio, pantalla de bloqueo,
+/// instaladores, avisos de permisos y el propio Next Time. No cuentan como actividad.
+const SYSTEM_PROCESSES: &[&str] = &[
+    "searchhost", "searchapp", "searchui", "shellhost", "shellexperiencehost", "startmenuexperiencehost",
+    "lockapp", "logonui", "textinputhost", "msiexec", "consent", "openwith", "rundll32", "dllhost", "sihost",
+    "ctfmon", "smartscreen", "securityhealthsystray", "next-time", "next time", "nt-server",
+];
+
+pub fn is_system_process(process_name: &str) -> bool {
+    let p = process_name.trim().to_lowercase();
+    let p = p.strip_suffix(".exe").unwrap_or(&p);
+    SYSTEM_PROCESSES.contains(&p)
+}
+
 pub fn is_portal(url: &str) -> bool {
     let (host, _) = url_host_path(url);
     NOMINA_DOMAINS.iter().chain(SAT_DOMAINS.iter()).any(|d| host.contains(d))
@@ -643,6 +657,8 @@ mod tests {
         assert_eq!(tool_for("BANCO.exe", ""), "Banco");
         // siglas dentro de otro nombre ya no se confunden con Aspel
         assert_eq!(tool_for("Coincidir.exe", ""), "Coincidir");
+        assert!(is_system_process("SearchHost.exe") && is_system_process("next-time.exe") && is_system_process("msiexec"));
+        assert!(!is_system_process("EXCEL.EXE") && !is_system_process("explorer.exe"));
         assert_eq!(tool_for("NoiseTool.exe", ""), "NoiseTool");
         assert_eq!(tool_for("chrome.exe", "https://meet.google.com/abc-defg-hij"), "Meet");
         assert_eq!(tool_for("Raro.exe", ""), "Raro");

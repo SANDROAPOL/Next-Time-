@@ -61,3 +61,35 @@ export function ToolChip({ tool }: { tool: string }) {
     </span>
   )
 }
+
+/** Procesos de Windows que no son trabajo (buscador, menú inicio, instaladores, el propio Next Time). */
+const SYSTEM_TOOLS = new Set(
+  [
+    'searchhost', 'shellhost', 'shellexperiencehost', 'startmenuexperiencehost', 'lockapp', 'logonui',
+    'textinputhost', 'msiexec', 'consent', 'openwith', 'rundll32', 'dllhost', 'sihost', 'ctfmon',
+    'smartscreen', 'securityhealthsystray', 'searchapp', 'searchui', 'next-time', 'next time', 'nt-server',
+  ].map((s) => s.toLowerCase()),
+)
+
+export function isSystemTool(tool: string): boolean {
+  return SYSTEM_TOOLS.has(tool.trim().toLowerCase())
+}
+
+/** Etiquetas de herramientas de un renglón: las primeras 4 y "+N" con el resto en la ayuda. */
+export function ToolChips({ tools, max = 4 }: { tools: string[]; max?: number }) {
+  const clean = tools.filter((t) => !isSystemTool(t))
+  const shown = clean.slice(0, max)
+  const rest = clean.slice(max)
+  return (
+    <div className="tool-chips">
+      {shown.map((t) => (
+        <ToolChip key={t} tool={t} />
+      ))}
+      {rest.length > 0 && (
+        <span className="tool-more" title={rest.join(', ')}>
+          +{rest.length}
+        </span>
+      )}
+    </div>
+  )
+}

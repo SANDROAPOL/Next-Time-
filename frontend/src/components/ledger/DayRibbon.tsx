@@ -22,7 +22,13 @@ const hourOf = (iso: string) => {
  */
 export function DayRibbon({ timeline, blocks, deadTimes, isToday, compact = false }: Props) {
   const byBlock = new Map(blocks.map((b) => [b.id, b]))
-  const spans = timeline.filter((t) => byBlock.get(t.block_id ?? -1)?.status !== 'discarded')
+  // servidores anteriores no mandan la cinta: se arma con el inicio y fin de cada bloque
+  const source: TimelineSpan[] = timeline.length
+    ? timeline
+    : blocks
+        .filter((b) => b.first_start && b.last_end)
+        .map((b) => ({ block_id: b.id, start: b.first_start as string, end: b.last_end as string }))
+  const spans = source.filter((t) => byBlock.get(t.block_id ?? -1)?.status !== 'discarded')
   const now = new Date()
   const nowH = now.getHours() + now.getMinutes() / 60
   const marks = [

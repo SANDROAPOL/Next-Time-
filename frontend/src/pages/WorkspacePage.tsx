@@ -13,7 +13,7 @@ import {
   Scissors,
   Trash2,
 } from 'lucide-react'
-import { ToolChip } from '../components/ToolIcon'
+import { ToolChip, ToolChips, isSystemTool } from '../components/ToolIcon'
 import { DayRibbon } from '../components/ledger/DayRibbon'
 import { CountUp } from '../components/motion/CountUp'
 import { inkFor } from '../utils/ledgerColors'
@@ -393,7 +393,7 @@ export function WorkspacePage() {
                   size="sm"
                   variant={d === selectedDay ? 'primary' : 'ghost'}
                 >
-                  {d}
+                  {new Date(`${d}T12:00:00`).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}
                 </GlassButton>
               ))}
             </div>
@@ -987,11 +987,7 @@ function BlockRows({
           </select>
         </td>
         <td>
-          <div className="tool-chips">
-            {b.tools.map((t) => (
-              <ToolChip key={t} tool={t} />
-            ))}
-          </div>
+          <ToolChips tools={b.tools} />
           {b.detection && <div className="detection-caption">{b.detection}</div>}
         </td>
         <td>
@@ -1042,7 +1038,7 @@ function BlockRows({
               </div>
               {b.files.length > 0 && (
                 <ul className="tt-files-list">
-                  {b.files.map((f, idx) => (
+                  {b.files.filter((f) => !isSystemTool(f.tool)).map((f, idx) => (
                     <li key={`${f.tool}-${f.label}-${idx}`}>
                       <ToolChip tool={f.tool} />
                       <strong>{f.label}</strong>

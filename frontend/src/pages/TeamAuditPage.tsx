@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronDown, Lock, ShieldAlert, Users } from 'lucide-react'
 import { DayRibbon } from '../components/ledger/DayRibbon'
 import { CountUp } from '../components/motion/CountUp'
-import { ToolChip } from '../components/ToolIcon'
+import { ToolChip, ToolChips, isSystemTool } from '../components/ToolIcon'
 import { EmptyState } from '../components/ui/EmptyState'
 import { GlassButton } from '../components/ui/GlassButton'
 import { GlassInput } from '../components/ui/GlassInput'
@@ -344,7 +344,7 @@ function MemberCard({
     ),
     (x) => x.tool,
     (x) => x.s,
-  )
+  ).filter((t) => !isSystemTool(t.k))
   const maxClient = Math.max(1, ...byClient.map((x) => x.s))
   const maxProcess = Math.max(1, ...byProcess.map((x) => x.s))
   const weekMax = Math.max(3600, ...week.map((v) => v || 0)) * 1.15
@@ -554,11 +554,7 @@ function MemberCard({
                         )}
                       </td>
                       <td>
-                        <div className="tool-chips">
-                          {b.tools.map((t) => (
-                            <ToolChip key={t} tool={t} />
-                          ))}
-                        </div>
+                        <ToolChips tools={b.tools} />
                       </td>
                       <td>
                         {canEdit ? (

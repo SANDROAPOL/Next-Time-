@@ -276,6 +276,25 @@ mod tests {
     }
 
     #[test]
+    fn system_processes_do_not_cut_the_current_activity() {
+        let mut r = Rig::new("2026-11-24T09:00:00-06:00");
+        r.win("EXCEL.EXE", "Nómina BS.xlsx - Excel");
+        r.tick();
+        r.adv(20);
+        r.win("SearchHost.exe", "Buscar");
+        r.tick();
+        r.adv(20);
+        r.win("EXCEL.EXE", "Nómina BS.xlsx - Excel");
+        r.tick();
+        r.adv(10);
+        r.agent.flush().unwrap();
+        let ev = r.events();
+        assert_eq!(ev.len(), 1, "{ev:?}");
+        assert_eq!(secs(&ev[0]), 50);
+        assert_eq!(ev[0]["process_name"], "EXCEL.EXE");
+    }
+
+    #[test]
     fn flush_closes_current_event() {
         let mut r = Rig::new("2026-11-24T09:00:00-06:00");
         r.win("EXCEL.EXE", "a");

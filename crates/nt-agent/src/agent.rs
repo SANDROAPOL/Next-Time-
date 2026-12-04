@@ -313,6 +313,13 @@ impl Agent {
         let Some(info) = self.collector.foreground() else {
             return self.close(t);
         };
+        // buscador, menú Inicio, el propio Next Time…: el rato se suma a lo que se estaba haciendo
+        if nt_core::classifier::is_system_process(&info.process_name) {
+            if self.current.is_some() {
+                return Ok(());
+            }
+            return self.close(t);
+        }
         match &self.current {
             None => self.current = Some((info, t)),
             Some((cur, start)) => {
