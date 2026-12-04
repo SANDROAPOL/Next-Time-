@@ -1468,3 +1468,215 @@ body {
   font-weight: 600;
   white-space: nowrap;
 }
+
+/* ---------------------------------------------------------------- dona de distribución (Mi día) */
+.donut-card {
+  padding-top: 26px;
+  border-top: 1.5px solid var(--ink);
+}
+
+.donut-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 22px;
+}
+
+.donut-head h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.donut-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 999px;
+  background: var(--sheet);
+}
+
+.segmented-btn {
+  padding: 7px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.segmented-btn.is-active {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.donut-body {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  align-items: center;
+  gap: 24px 56px;
+}
+
+.donut-wrap {
+  position: relative;
+  width: 250px;
+  height: 250px;
+}
+
+.donut-wrap .recharts-sector:focus,
+.donut-wrap .recharts-surface:focus {
+  outline: none;
+}
+
+.donut-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.donut-center strong {
+  font-size: 32px;
+  font-weight: 700;
+  font-stretch: 112%;
+  line-height: 1;
+}
+
+.donut-center small {
+  max-width: 140px;
+  margin: 6px auto 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.donut-legend {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.donut-row {
+  display: grid;
+  grid-template-columns: 12px minmax(120px, 1.3fr) minmax(80px, 1fr) 52px 42px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  transition:
+    background-color 150ms ease,
+    opacity 150ms ease;
+}
+
+.donut-row:hover {
+  background: var(--green-soft);
+}
+
+.donut-row.is-active {
+  background: var(--green-soft);
+  box-shadow: inset 3px 0 0 var(--marker);
+}
+
+.donut-row.is-dim {
+  opacity: 0.45;
+}
+
+.donut-row-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.donut-row-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--rule);
+}
+
+.donut-row-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transform-origin: left;
+  animation: nt-ink 800ms 200ms var(--ease-out, ease-out) backwards;
+}
+
+.donut-row b {
+  text-align: right;
+}
+
+.donut-row em {
+  color: var(--muted);
+  font-style: normal;
+  text-align: right;
+}
+
+.donut-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 7px 14px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  background: rgba(255, 225, 90, 0.38);
+  color: var(--ink);
+}
+
+:root[data-theme='dark'] .donut-filter {
+  background: rgba(255, 225, 90, 0.14);
+}
+
+@media (max-width: 900px) {
+  .donut-body {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+
+  .donut-legend {
+    width: 100%;
+  }
+
+  .donut-row {
+    grid-template-columns: 12px 1fr 52px 42px;
+  }
+
+  .donut-row-bar {
+    display: none;
+  }
+}
+
+/* la barra superior se queda arriba al bajar: con fondo de papel para que nada se encime */
+.topbar {
+  z-index: 5;
+  background: var(--paper);
+}
+
+.topbar {
+  top: 0;
+  margin-top: -22px;
+  padding-top: 22px;
+}

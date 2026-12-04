@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { ToolChip, ToolChips, isSystemTool } from '../components/ToolIcon'
+import { DayDonut, buildSlices, sliceKey, type DonutMode } from '../components/ledger/DayDonut'
 import { DayRibbon } from '../components/ledger/DayRibbon'
 import { CountUp } from '../components/motion/CountUp'
 import { inkFor } from '../utils/ledgerColors'
@@ -100,6 +101,8 @@ export function WorkspacePage() {
   const [idleProcess, setIdleProcess] = useState('Llamadas y Reuniones')
   const [idleNotes, setIdleNotes] = useState('')
 
+  const [chartMode, setChartMode] = useState<DonutMode>('client')
+  const [chartFilter, setChartFilter] = useState<string | null>(null)
   const [cutOpen, setCutOpen] = useState(false)
   const [cutNotes, setCutNotes] = useState('')
 
@@ -134,6 +137,8 @@ export function WorkspacePage() {
       void loadAll()
     }
   }, [initialized, loadAll])
+
+  useEffect(() => setChartFilter(null), [selectedDay])
 
   // Tiempo real: el día de hoy se refresca solo cada 10 s, salvo mientras se edita algo
   const editing =
@@ -320,6 +325,8 @@ export function WorkspacePage() {
   const deadTimes = dayData?.dead_times || []
   const blocks = dayData?.blocks || []
   const totals = dayData?.totals || { tracked: 0, confirmed: 0, pending: 0, unclassified: 0 }
+  const slices = buildSlices(blocks, chartMode)
+  const shownBlocks = chartFilter ? blocks.filter((b) => sliceKey(b, chartMode) === chartFilter) : blocks
 
   return (
     <section className="page-stack">
@@ -465,6 +472,17 @@ export function WorkspacePage() {
               </div>
             )}
           </dl>
+
+          {slices.length > 0 && (
+            <DayDonut
+              filter={chartFilter}
+              mode={chartMode}
+              onFilter={setChartFilter}
+              onMode={setChartMode}
+              slices={slices}
+              total={totals.tracked}
+            />
+          )}
 
           {deadTimes.length > 0 && (
             <GlassCard className="dead-times-card" padding="md">
@@ -641,7 +659,7 @@ export function WorkspacePage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {blocks.map((b) => {
+                    {shownBlocks.map((b) => {
                       const isExpanded = expandedIds.includes(b.id)
                       const isEditable = canEdit && b.status === 'pending'
                       const isUnclassified = b.client_id === null && b.status !== 'discarded'
