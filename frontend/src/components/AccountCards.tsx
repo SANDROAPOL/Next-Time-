@@ -34,7 +34,7 @@ export function PasswordCard() {
   }
 
   return (
-    <GlassCard padding="md">
+    <GlassCard data-tour="password" padding="md">
       <div className="section-heading">
         <div>
           <h3>Mi cuenta</h3>

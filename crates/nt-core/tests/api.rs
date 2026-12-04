@@ -196,3 +196,21 @@ fn owasp_sessions_expire() {
     db.exec("UPDATE sessions SET created_at = ? WHERE token = ?", nt_core::p!["2020-01-01T09:00:00-06:00", &token]).unwrap();
     assert!(nt_core::service::user_for_token(&mut db, &token).unwrap().is_none(), "sesión de hace años ya no sirve");
 }
+
+#[tokio::test]
+async fn tutorial_is_shown_once_per_role() {
+    let app = app();
+    let t = login(&app, "carlos@despacho.mx").await;
+    let (_, me) = call(&app, "GET", "/api/me", Some(&t), None).await;
+    assert_eq!(me["tour_done"], "", "usuario nuevo: todavía no ve el tutorial");
+    let (s, _) = call(&app, "PUT", "/api/me/tour", Some(&t), Some(json!({"done": "contador:1"}))).await;
+    assert_eq!(s, StatusCode::OK);
+    let (_, me) = call(&app, "GET", "/api/me", Some(&t), None).await;
+    assert_eq!(me["tour_done"], "contador:1");
+    for bad in ["jefe:1", "contador:", "contador:1; DROP TABLE users", "x"] {
+        let (s, _) = call(&app, "PUT", "/api/me/tour", Some(&t), Some(json!({ "done": bad }))).await;
+        assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+    }
+    let (s, _) = call(&app, "PUT", "/api/me/tour", None, Some(json!({"done": "admin:1"}))).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+}

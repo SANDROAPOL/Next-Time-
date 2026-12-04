@@ -104,6 +104,7 @@ export function Sidebar({
             <NavLink
               aria-label={collapsed ? label : undefined}
               className={({ isActive }) => `nav-link${isActive ? ' nav-link--active' : ''}`}
+              data-tour={`nav-${to}`}
               end={to === '/'}
               key={to}
               onClick={onMobileClose}

@@ -242,7 +242,12 @@ export function TeamAuditPage() {
           </span>
         </div>
         {role === 'admin' && (
-          <GlassButton icon={<UserPlus aria-hidden="true" size={16} />} onClick={() => setForm({ user: null })} variant="primary">
+          <GlassButton
+            data-tour="add-person"
+            icon={<UserPlus aria-hidden="true" size={16} />}
+            onClick={() => setForm({ user: null })}
+            variant="primary"
+          >
             Agregar persona
           </GlassButton>
         )}

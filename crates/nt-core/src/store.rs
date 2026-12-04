@@ -133,6 +133,7 @@ fn migrate(db: &mut Db) -> R<()> {
              ALTER TABLE users ADD COLUMN IF NOT EXISTS active INTEGER NOT NULL DEFAULT 1;
              ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
              ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+             ALTER TABLE users ADD COLUMN IF NOT EXISTS tour_done TEXT;
              ALTER TABLE clients ADD COLUMN IF NOT EXISTS hourly_rate DOUBLE PRECISION NOT NULL DEFAULT 0;
              ALTER TABLE idle_periods ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'agent';
              ALTER TABLE day_closures ADD COLUMN IF NOT EXISTS auto INTEGER NOT NULL DEFAULT 0;",
@@ -144,6 +145,7 @@ fn migrate(db: &mut Db) -> R<()> {
             ("active", "INTEGER NOT NULL DEFAULT 1"),
             ("email", "TEXT"),
             ("password_hash", "TEXT"),
+            ("tour_done", "TEXT"),
         ] {
             if !users.iter().any(|c| c == col) {
                 db.batch(&format!("ALTER TABLE users ADD COLUMN {col} {ddl}"))?;
@@ -333,6 +335,8 @@ pub struct User {
     pub active: bool,
     pub email: Option<String>,
     pub password_hash: Option<String>,
+    /// Tutorial de bienvenida ya visto: "<rol>:<versión>" (vacío si nunca lo vio).
+    pub tour_done: String,
 }
 
 impl User {
@@ -347,6 +351,7 @@ impl User {
             active: r.oi("active").unwrap_or(1) != 0,
             email: r.os("email").filter(|e| !e.is_empty()),
             password_hash: r.os("password_hash"),
+            tour_done: r.os("tour_done").unwrap_or_default(),
         }
     }
     pub fn is_manager(&self) -> bool {

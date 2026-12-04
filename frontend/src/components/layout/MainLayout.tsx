@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
@@ -7,12 +7,22 @@ import { OfflineBanner } from '../OfflineBanner'
 import { ShieldAlert } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useSessionStore } from '../../store/sessionStore'
+import { useTourStore } from '../../store/tourStore'
+import { OnboardingTour } from '../onboarding/OnboardingTour'
+import { tourKey } from '../onboarding/tourSteps'
 
 export function MainLayout() {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const { pathname } = useLocation()
   const defaultPassword = useSessionStore((s) => s.currentUser?.default_password)
+  const role = useSessionStore((s) => s.currentUser?.role)
+  const tourDone = useSessionStore((s) => s.currentUser?.tour_done)
+
+  // usuario nuevo (o con rol nuevo): el recorrido de su rol sale solo una vez
+  useEffect(() => {
+    if (role && tourDone !== undefined && tourDone !== tourKey(role)) useTourStore.getState().start()
+  }, [role, tourDone])
 
   return (
     <div className="app-shell">
@@ -48,6 +58,7 @@ export function MainLayout() {
           </motion.div>
         </main>
       </div>
+      <OnboardingTour />
     </div>
   )
 }

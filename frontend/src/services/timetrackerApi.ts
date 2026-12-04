@@ -41,6 +41,11 @@ export function updateUserCost(userId: number, hourlyCost: number): Promise<{ ok
   })
 }
 
+/** Guarda que ya vio el recorrido de bienvenida de su rol. */
+export function markTourDone(done: string): Promise<{ tour_done: string }> {
+  return apiRequest('/me/tour', { method: 'PUT', body: JSON.stringify({ done }) })
+}
+
 export function changePassword(currentPassword: string, newPassword: string): Promise<{ ok: boolean }> {
   return apiRequest('/me/password', {
     method: 'PUT',

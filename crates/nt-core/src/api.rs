@@ -289,6 +289,7 @@ pub fn router(state: St, static_dir: Option<PathBuf>) -> Router {
         .route("/api/logout", post(logout))
         .route("/api/me", get(me))
         .route("/api/me/password", put(change_password))
+        .route("/api/me/tour", put(tour_done))
         // agente
         .route("/api/agent/config", get(agent_config))
         .route("/api/agent/events", post(agent_events))
@@ -423,7 +424,29 @@ async fn me(State(st): State<St>, h: HeaderMap) -> Res {
         // A07: la contraseña de prueba es pública (README); la pantalla avisa hasta que se cambie
         let default_password = store::check_password(store::DEMO_PASSWORD, u.password_hash.as_deref());
         Ok(json!({"id": u.id, "name": u.name, "role": u.role, "username": u.username, "email": u.email,
-                  "default_password": default_password}))
+                  "default_password": default_password, "tour_done": u.tour_done}))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct TourIn {
+    done: String,
+}
+
+/// Marca el tutorial de bienvenida como visto ("contador:1"); vacío lo vuelve a mostrar.
+async fn tour_done(State(st): State<St>, h: HeaderMap, Json(b): Json<TourIn>) -> Res {
+    run(&st, &h, move |db, u| {
+        let done = b.done.trim();
+        let valid = done.is_empty()
+            || done.split_once(':').is_some_and(|(role, v)| {
+                S::ROLES.contains(&role) && !v.is_empty() && v.len() <= 8 && v.chars().all(|c| c.is_ascii_digit())
+            });
+        if !valid {
+            return Err(Error::op("Valor de tutorial no válido", 422));
+        }
+        db.exec("UPDATE users SET tour_done = ? WHERE id = ?", p![done.to_string(), u.id])?;
+        Ok(json!({"tour_done": done}))
     })
     .await
 }

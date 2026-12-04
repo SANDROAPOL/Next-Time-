@@ -611,6 +611,7 @@ export function WorkspacePage() {
                   <GlassButton
                     disabled={!dayData.can_close || busy}
                     icon={<Lock aria-hidden="true" size={14} />}
+                    data-tour="cut"
                     onClick={() => setCutOpen(true)}
                     size="sm"
                     variant="primary"

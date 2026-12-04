@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Brain, Save, Settings2 } from 'lucide-react'
+import { Brain, Compass, Save, Settings2 } from 'lucide-react'
 import { EmptyState } from '../components/ui/EmptyState'
 import { GlassButton } from '../components/ui/GlassButton'
 import { GlassCard } from '../components/ui/GlassCard'
@@ -13,6 +13,7 @@ import {
 } from '../services/timetrackerApi'
 import { useSessionStore } from '../store/sessionStore'
 import { useToastStore } from '../store/toastStore'
+import { useTourStore } from '../store/tourStore'
 import { PasswordCard, TeamCostCard } from '../components/AccountCards'
 import type { Client, LearnedRule } from '../types/api'
 
@@ -22,6 +23,7 @@ export function SettingsPage() {
   const currentUser = useSessionStore((s) => s.currentUser)
   const addToast = useToastStore((s) => s.addToast)
   const isAdmin = currentUser?.role === 'admin'
+  const startTour = useTourStore((s) => s.start)
 
   const [idleThreshold, setIdleThreshold] = useState('5')
   const [contextWindow, setContextWindow] = useState('5')
@@ -85,6 +87,9 @@ export function SettingsPage() {
             Umbrales del motor heurístico, tiempos muertos y memoria automática de reasignaciones.
           </p>
         </div>
+        <GlassButton icon={<Compass aria-hidden="true" size={15} />} onClick={startTour} size="sm">
+          Ver el recorrido otra vez
+        </GlassButton>
       </header>
 
       {loading ? (

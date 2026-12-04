@@ -17,6 +17,8 @@ export interface SessionUser {
   email?: string | null
   /** Sigue con la contraseña de prueba (pública): hay que cambiarla. */
   default_password?: boolean
+  /** Recorrido de bienvenida ya visto ("contador:1"); vacío si es nuevo. */
+  tour_done?: string
 }
 
 export interface Meeting {
