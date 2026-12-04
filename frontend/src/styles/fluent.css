@@ -1,0 +1,1375 @@
+/* ==========================================================================
+   Next Time — Windows 11 Fluent Design (WinUI 3)
+   Sistema de diseño oficial: Mica/Acrylic sutil, bordes 1px, esquinas 8px,
+   tipografía Segoe UI / system-ui, cifras tabulares y acento Fluent Blue.
+   ========================================================================== */
+
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --fl-canvas: #f3f3f3;
+  --fl-mica: rgba(243, 243, 243, 0.88);
+  --fl-surface: #ffffff;
+  --fl-surface-alt: #f9f9f9;
+  --fl-surface-hover: #f5f7fa;
+  --fl-border: #e5e5e5;
+  --fl-divider: #eaeaea;
+  --fl-border-strong: #d1d1d1;
+
+  --fl-text: #1b1b1b;
+  --fl-text-secondary: #5c5c5c;
+  --fl-text-muted: #767676;
+
+  --fl-accent: #0067c0;
+  --fl-accent-hover: #005a9e;
+  --fl-accent-soft: #eff6fc;
+  --fl-accent-border: #b4d6fa;
+  --fl-accent-ink: #ffffff;
+
+  --fl-green: #107c10;
+  --fl-green-bg: #edf7ed;
+  --fl-green-border: #c3e6c3;
+
+  --fl-amber: #9d5d00;
+  --fl-amber-bg: #fff8eb;
+  --fl-amber-border: #f5d8a3;
+
+  --fl-red: #c42b1c;
+  --fl-red-bg: #fde7e9;
+  --fl-red-border: #f5c2c7;
+
+  --fl-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --fl-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.025);
+  --fl-shadow-float: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --fl-shadow-modal: 0 16px 40px rgba(0, 0, 0, 0.16);
+
+  /* Mapeo de variables heredadas para componentes compartidos (Login, Modales, etc.) */
+  --paper: var(--fl-canvas);
+  --sheet: var(--fl-surface);
+  --ink: var(--fl-text);
+  --muted: var(--fl-text-muted);
+  --brand: var(--fl-accent);
+  --brand-strong: var(--fl-accent-hover);
+  --brand-ink: var(--fl-accent-ink);
+  --accent: var(--fl-accent);
+  --accent-strong: var(--fl-accent-hover);
+  --accent-soft: var(--fl-accent-soft);
+  --border: var(--fl-border);
+  --text: var(--fl-text);
+  --text-muted: var(--fl-text-muted);
+  --page-ink: var(--fl-text);
+  --page-muted: var(--fl-text-muted);
+  --page-muted-strong: var(--fl-text-secondary);
+  --glass-bg: var(--fl-surface);
+  --glass-bg-strong: var(--fl-surface);
+  --glass-border: var(--fl-border);
+  --glass-shadow: var(--fl-shadow-card);
+  --surface-strong: var(--fl-surface);
+  --surface-fill: var(--fl-surface);
+  --field-bg: var(--fl-surface);
+  --danger: var(--fl-red);
+  --success: var(--fl-green);
+  --warn: var(--fl-amber);
+  --live: var(--fl-green);
+  --focus-ring: var(--fl-accent);
+  --chart-grid: rgba(27, 27, 27, 0.08);
+  --chart-2: #00877a;
+  --mesh-violet: transparent;
+  --mesh-blue: transparent;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --fl-canvas: #1c1d20;
+  --fl-mica: rgba(34, 36, 41, 0.9);
+  --fl-surface: #25272c;
+  --fl-surface-alt: #2c2f36;
+  --fl-surface-hover: #32363e;
+  --fl-border: #383b42;
+  --fl-divider: #31343b;
+  --fl-border-strong: #4a4e57;
+
+  --fl-text: #f3f3f3;
+  --fl-text-secondary: #c5c8ce;
+  --fl-text-muted: #9398a1;
+
+  --fl-accent: #4cc2ff;
+  --fl-accent-hover: #6cd0ff;
+  --fl-accent-soft: rgba(76, 194, 255, 0.14);
+  --fl-accent-border: rgba(76, 194, 255, 0.35);
+  --fl-accent-ink: #0d1117;
+
+  --fl-green: #6ccb5f;
+  --fl-green-bg: rgba(108, 203, 95, 0.14);
+  --fl-green-border: rgba(108, 203, 95, 0.3);
+
+  --fl-amber: #f5c356;
+  --fl-amber-bg: rgba(245, 195, 86, 0.14);
+  --fl-amber-border: rgba(245, 195, 86, 0.3);
+
+  --fl-red: #ff99a4;
+  --fl-red-bg: rgba(255, 153, 164, 0.14);
+  --fl-red-border: rgba(255, 153, 164, 0.3);
+
+  --fl-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --fl-shadow-card: 0 1px 4px rgba(0, 0, 0, 0.25), 0 4px 12px rgba(0, 0, 0, 0.16);
+  --fl-shadow-float: 0 6px 20px rgba(0, 0, 0, 0.36);
+  --fl-shadow-modal: 0 20px 48px rgba(0, 0, 0, 0.45);
+
+  --chart-grid: rgba(243, 243, 243, 0.08);
+  --chart-2: #3cc8b4;
+}
+
+body {
+  margin: 0;
+  background: var(--fl-canvas);
+  color: var(--fl-text);
+  font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: 'Cascadia Code', 'Consolas', 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* ==========================================================================
+   Shell de navegación (Opción 2: Floating Command Header + Quick-Action Rail)
+   ========================================================================== */
+
+.fl-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--fl-canvas);
+  color: var(--fl-text);
+}
+
+.fl-command-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  padding: 10px 16px 6px;
+  background: linear-gradient(to bottom, var(--fl-canvas) 65%, transparent);
+}
+
+.fl-command-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 54px;
+  padding: 6px 14px;
+  background: var(--fl-surface);
+  border: 1px solid var(--fl-border);
+  border-radius: 10px;
+  box-shadow: var(--fl-shadow-card);
+  backdrop-filter: blur(18px);
+}
+
+.fl-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--fl-text);
+  font-weight: 600;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  flex-shrink: 0;
+}
+
+.fl-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--fl-canvas);
+  border: 1px solid var(--fl-border);
+  border-radius: 8px;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.fl-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fl-text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.fl-tab:hover {
+  background: var(--fl-surface-hover);
+  color: var(--fl-text);
+}
+
+.fl-tab--active {
+  background: var(--fl-surface);
+  color: var(--fl-text);
+  font-weight: 600;
+  box-shadow: var(--fl-shadow-sm);
+}
+
+.fl-tab--active::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  transform: translateX(-50%);
+  width: 24px;
+  height: 2px;
+  border-radius: 99px;
+  background: var(--fl-accent);
+}
+
+.fl-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.fl-session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 99px;
+  background: var(--fl-green-bg);
+  border: 1px solid var(--fl-green-border);
+  color: var(--fl-green);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fl-session-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--fl-green);
+  flex-shrink: 0;
+}
+
+.fl-session-pill small {
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.fl-avatar-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--fl-border);
+  background: var(--fl-accent-soft);
+  color: var(--fl-accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.12s ease;
+}
+
+.fl-avatar-btn:hover {
+  border-color: var(--fl-accent);
+}
+
+.fl-avatar-status {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--fl-green);
+  border: 2px solid var(--fl-surface);
+}
+
+.fl-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 248px;
+  padding: 12px;
+  background: var(--fl-surface);
+  border: 1px solid var(--fl-border);
+  border-radius: 10px;
+  box-shadow: var(--fl-shadow-float);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fl-popover-user strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--fl-text);
+}
+
+.fl-popover-user small {
+  display: block;
+  font-size: 12px;
+  color: var(--fl-text-muted);
+}
+
+/* Body con Quick-Action Rail + contenido principal */
+.fl-body {
+  flex: 1;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 10px 16px 28px;
+  max-width: 1520px;
+  width: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+}
+
+.fl-rail {
+  position: sticky;
+  top: 84px;
+  width: 52px;
+  flex-shrink: 0;
+  padding: 6px;
+  background: var(--fl-surface);
+  border: 1px solid var(--fl-border);
+  border-radius: 10px;
+  box-shadow: var(--fl-shadow-card);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+.fl-rail-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fl-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.fl-rail-btn:hover {
+  background: var(--fl-surface-hover);
+  color: var(--fl-text);
+}
+
+.fl-rail-btn--primary {
+  background: var(--fl-accent);
+  color: var(--fl-accent-ink);
+}
+
+.fl-rail-btn--primary:hover {
+  background: var(--fl-accent-hover);
+  color: var(--fl-accent-ink);
+}
+
+.fl-rail-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--fl-red);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.fl-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.fl-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ==========================================================================
+   Encabezado de página (.fl-subhead)
+   ========================================================================== */
+
+.fl-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.fl-subhead-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fl-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fl-subhead h1,
+.fl-subhead h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--fl-text);
+}
+
+.fl-subtitle {
+  margin: 0;
+  font-size: 13px;
+  color: var(--fl-text-muted);
+}
+
+.fl-subhead-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   Superficies, tarjetas y grids
+   ========================================================================== */
+
+.fl-card {
+  background: var(--fl-surface);
+  border: 1px solid var(--fl-border);
+  border-radius: 8px;
+  box-shadow: var(--fl-shadow-card);
+}
+
+.fl-card--pad {
+  padding: 16px;
+}
+
+.fl-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--fl-divider);
+  flex-wrap: wrap;
+}
+
+.fl-card-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fl-text);
+}
+
+.fl-card-head p {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--fl-text-muted);
+}
+
+.fl-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--fl-divider);
+  background: var(--fl-surface-alt);
+  border-radius: 0 0 8px 8px;
+  font-size: 12.5px;
+  color: var(--fl-text-muted);
+  flex-wrap: wrap;
+}
+
+.fl-split-workspace {
+  display: grid;
+  grid-template-columns: minmax(340px, 44%) minmax(400px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.fl-master-detail {
+  display: grid;
+  grid-template-columns: minmax(300px, 35%) minmax(420px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.fl-charts-2col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.fl-settings-col {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.fl-col-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* KPI cards */
+.fl-kpi-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.fl-kpi-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.fl-kpi-grid--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.fl-kpi-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--fl-surface);
+  border: 1px solid var(--fl-border);
+  border-radius: 8px;
+  box-shadow: var(--fl-shadow-card);
+}
+
+.fl-kpi-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--fl-accent-soft);
+  color: var(--fl-accent);
+}
+
+.fl-kpi-icon--green {
+  background: var(--fl-green-bg);
+  color: var(--fl-green);
+}
+
+.fl-kpi-icon--amber {
+  background: var(--fl-amber-bg);
+  color: var(--fl-amber);
+}
+
+.fl-kpi-icon--violet {
+  background: rgba(107, 92, 231, 0.12);
+  color: #6b5ce7;
+}
+
+.fl-kpi-copy {
+  min-width: 0;
+}
+
+.fl-kpi-label {
+  display: block;
+  font-size: 12px;
+  color: var(--fl-text-muted);
+}
+
+.fl-kpi-value {
+  display: block;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--fl-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.fl-kpi-sub {
+  display: block;
+  font-size: 11.5px;
+  color: var(--fl-text-muted);
+}
+
+/* ==========================================================================
+   Botones, inputs, controles WinUI
+   ========================================================================== */
+
+.fl-btn,
+.glass-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 6px;
+  border: 1px solid var(--fl-border-strong);
+  background: var(--fl-surface);
+  color: var(--fl-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.13s ease, border-color 0.13s ease;
+}
+
+.fl-btn:hover:not(:disabled),
+.glass-button:hover:not(:disabled) {
+  background: var(--fl-surface-hover);
+}
+
+.fl-btn:disabled,
+.glass-button:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+
+.fl-btn--sm {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+
+.fl-btn--primary,
+.glass-button--primary {
+  background: var(--fl-accent);
+  border-color: var(--fl-accent);
+  color: var(--fl-accent-ink);
+  font-weight: 600;
+}
+
+.fl-btn--primary:hover:not(:disabled),
+.glass-button--primary:hover:not(:disabled) {
+  background: var(--fl-accent-hover);
+  border-color: var(--fl-accent-hover);
+}
+
+.fl-btn--subtle,
+.glass-button--ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--fl-text-secondary);
+}
+
+.fl-btn--subtle:hover:not(:disabled),
+.glass-button--ghost:hover:not(:disabled) {
+  background: var(--fl-surface-hover);
+  color: var(--fl-text);
+}
+
+.fl-btn--danger,
+.glass-button--danger {
+  background: var(--fl-red-bg);
+  border-color: var(--fl-red-border);
+  color: var(--fl-red);
+}
+
+.fl-icon-btn,
+.icon-button {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fl-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.fl-icon-btn:hover:not(:disabled),
+.icon-button:hover:not(:disabled) {
+  background: var(--fl-surface-hover);
+  color: var(--fl-text);
+}
+
+.fl-input,
+.fl-select,
+.glass-input,
+.glass-select {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--fl-border-strong);
+  border-bottom-width: 2px;
+  background: var(--fl-surface);
+  color: var(--fl-text);
+  font-family: inherit;
+  font-size: 13px;
+  box-sizing: border-box;
+  outline: none;
+  transition: border-color 0.13s ease, background-color 0.13s ease;
+}
+
+.fl-input:focus,
+.fl-select:focus,
+.glass-input:focus,
+.glass-select:focus {
+  border-color: var(--fl-border-strong);
+  border-bottom-color: var(--fl-accent);
+}
+
+.fl-input--sm,
+.fl-select--sm {
+  height: 29px;
+  font-size: 12.5px;
+  padding: 0 8px;
+}
+
+.fl-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.fl-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--fl-text-muted);
+  pointer-events: none;
+}
+
+.fl-search-input {
+  padding-left: 32px;
+}
+
+.fl-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--fl-canvas);
+  border: 1px solid var(--fl-border);
+  border-radius: 6px;
+}
+
+.fl-seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--fl-text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.fl-seg-btn:hover {
+  color: var(--fl-text);
+}
+
+.fl-seg-btn--active {
+  background: var(--fl-surface);
+  color: var(--fl-accent);
+  font-weight: 600;
+  box-shadow: var(--fl-shadow-sm);
+}
+
+/* Date navigator estilo Windows 11 */
+.fl-date-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 4px;
+  background: var(--fl-surface);
+  border: 1px solid var(--fl-border);
+  border-radius: 6px;
+  height: 32px;
+  box-sizing: border-box;
+}
+
+.fl-date-nav input[type='date'] {
+  border: 0;
+  background: transparent;
+  color: var(--fl-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 0 4px;
+  outline: none;
+}
+
+/* Badges */
+.fl-badge,
+.badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--fl-surface-alt);
+  border: 1px solid var(--fl-border);
+  color: var(--fl-text-secondary);
+  white-space: nowrap;
+}
+
+.fl-badge--green {
+  background: var(--fl-green-bg);
+  border-color: var(--fl-green-border);
+  color: var(--fl-green);
+}
+
+.fl-badge--amber {
+  background: var(--fl-amber-bg);
+  border-color: var(--fl-amber-border);
+  color: var(--fl-amber);
+}
+
+.fl-badge--red {
+  background: var(--fl-red-bg);
+  border-color: var(--fl-red-border);
+  color: var(--fl-red);
+}
+
+.fl-badge--blue {
+  background: var(--fl-accent-soft);
+  border-color: var(--fl-accent-border);
+  color: var(--fl-accent);
+}
+
+/* WinUI InfoBar */
+.fl-infobar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--fl-border);
+  background: var(--fl-surface);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.fl-infobar--amber {
+  background: var(--fl-amber-bg);
+  border-color: var(--fl-amber-border);
+  color: var(--fl-amber);
+}
+
+.fl-infobar--blue {
+  background: var(--fl-accent-soft);
+  border-color: var(--fl-accent-border);
+  color: var(--fl-accent);
+}
+
+.fl-infobar-lead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Contextual bulk action bar */
+.fl-bulkbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--fl-accent-soft);
+  border: 1px solid var(--fl-accent-border);
+  flex-wrap: wrap;
+}
+
+/* ==========================================================================
+   Listas Master-Detail y Bloques (WinUI ListView / Expander)
+   ========================================================================== */
+
+.fl-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.fl-list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--fl-divider);
+  background: transparent;
+  text-align: left;
+  width: 100%;
+  box-sizing: border-box;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+  font-family: inherit;
+  color: inherit;
+  transition: background-color 0.12s ease;
+}
+
+.fl-list-row:last-child {
+  border-bottom: 0;
+}
+
+.fl-list-row--clickable {
+  cursor: pointer;
+}
+
+.fl-list-row--clickable:hover {
+  background: var(--fl-surface-hover);
+}
+
+.fl-list-row--selected {
+  background: var(--fl-accent-soft) !important;
+}
+
+.fl-list-row--selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--fl-accent);
+}
+
+.fl-list-row--warn {
+  background: var(--fl-amber-bg);
+}
+
+.fl-list-row--warn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--fl-amber);
+}
+
+.fl-monogram {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.fl-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.fl-progress-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--fl-divider);
+  overflow: hidden;
+}
+
+.fl-progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--fl-accent);
+  transition: width 0.2s ease;
+}
+
+/* Donut Hero & Legend */
+.fl-donut-wrap {
+  position: relative;
+  width: 100%;
+  height: 230px;
+}
+
+.fl-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.fl-donut-center strong {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--fl-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.fl-donut-center small {
+  font-size: 11.5px;
+  color: var(--fl-text-muted);
+}
+
+.fl-legend-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.fl-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fl-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.fl-legend-row:hover {
+  background: var(--fl-surface-hover);
+}
+
+.fl-legend-row--active {
+  background: var(--fl-accent-soft);
+  border-color: var(--fl-accent-border);
+}
+
+/* ==========================================================================
+   WinUI ToggleSwitch, Chips, Path rows, Stepper, DataGrid
+   ========================================================================== */
+
+.fl-toggle {
+  position: relative;
+  width: 40px;
+  height: 20px;
+  border-radius: 99px;
+  border: 1px solid var(--fl-border-strong);
+  background: var(--fl-surface-alt);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.fl-toggle::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--fl-text-secondary);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.fl-toggle--on {
+  background: var(--fl-accent);
+  border-color: var(--fl-accent);
+}
+
+.fl-toggle--on::after {
+  transform: translateX(20px);
+  background: var(--fl-accent-ink);
+}
+
+.fl-chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--fl-surface-alt);
+  border: 1px solid var(--fl-border);
+  font-size: 12px;
+  color: var(--fl-text);
+}
+
+.fl-chip button {
+  border: 0;
+  background: transparent;
+  color: var(--fl-text-muted);
+  cursor: pointer;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.fl-chip button:hover {
+  color: var(--fl-red);
+}
+
+.fl-path-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--fl-surface-alt);
+  border: 1px solid var(--fl-border);
+  font-size: 12.5px;
+}
+
+.fl-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--fl-border-strong);
+  border-radius: 6px;
+  background: var(--fl-surface);
+  overflow: hidden;
+  height: 32px;
+}
+
+.fl-stepper input {
+  width: 54px;
+  border: 0;
+  background: transparent;
+  color: var(--fl-text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.fl-stepper span {
+  font-size: 12px;
+  color: var(--fl-text-muted);
+  padding-right: 8px;
+}
+
+.fl-stepper button {
+  width: 28px;
+  height: 100%;
+  border: 0;
+  border-left: 1px solid var(--fl-divider);
+  background: var(--fl-surface-alt);
+  color: var(--fl-text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fl-stepper button:hover:not(:disabled) {
+  background: var(--fl-surface-hover);
+  color: var(--fl-text);
+}
+
+/* DataGrid table */
+.fl-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.fl-table,
+.tt-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.fl-table th,
+.tt-table th {
+  text-align: left;
+  padding: 10px 14px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fl-text-muted);
+  background: var(--fl-surface-alt);
+  border-bottom: 1px solid var(--fl-border);
+  white-space: nowrap;
+}
+
+.fl-table td,
+.tt-table td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--fl-divider);
+  color: var(--fl-text);
+  vertical-align: middle;
+}
+
+.fl-table tbody tr:hover,
+.tt-table tbody tr:hover {
+  background: var(--fl-surface-hover);
+}
+
+.fl-table tfoot td {
+  padding: 11px 14px;
+  font-weight: 700;
+  background: var(--fl-surface-alt);
+  border-top: 1px solid var(--fl-border);
+  border-bottom: 0;
+}
+
+.fl-table th.num,
+.fl-table td.num,
+.tt-table th.num,
+.tt-table td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Horizontal bar rows (Reportes) */
+.fl-hbar-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.fl-hbar-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 190px) 1fr 72px;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.fl-hbar-track {
+  height: 12px;
+  border-radius: 4px;
+  background: var(--fl-surface-alt);
+  overflow: hidden;
+}
+
+.fl-hbar-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--fl-accent);
+}
+
+/* Modales Fluent sobre GlassModal */
+.glass {
+  background: var(--fl-surface);
+  border: 1px solid var(--fl-border);
+  border-radius: 8px;
+  box-shadow: var(--fl-shadow-card);
+}
+
+.modal-backdrop {
+  background: rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(4px);
+}
+
+.glass-modal {
+  background: var(--fl-surface);
+  border: 1px solid var(--fl-border);
+  border-radius: 10px;
+  box-shadow: var(--fl-shadow-modal);
+}
+
+.modal-header {
+  border-bottom: 1px solid var(--fl-divider);
+}
+
+/* Responsividad */
+@media (max-width: 1120px) {
+  .fl-split-workspace,
+  .fl-master-detail,
+  .fl-charts-2col {
+    grid-template-columns: 1fr;
+  }
+
+  .fl-kpi-grid--4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .fl-command-bar {
+    flex-wrap: wrap;
+  }
+
+  .fl-tabs {
+    order: 3;
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .fl-body {
+    flex-direction: column;
+    padding: 8px 12px 24px;
+  }
+
+  .fl-rail {
+    position: static;
+    width: 100%;
+    flex-direction: row;
+    justify-content: center;
+  }
+
+  .fl-kpi-grid--3,
+  .fl-kpi-grid--4 {
+    grid-template-columns: 1fr;
+  }
+}

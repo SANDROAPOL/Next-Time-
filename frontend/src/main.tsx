@@ -6,7 +6,7 @@ import App from './App'
 import './styles/global.css'
 import './styles/next-time.css'
 import '@fontsource-variable/archivo/wdth.css'
-import './styles/ledger.css'
+import './styles/fluent.css'
 
 import { initRuntime, isLiteMode } from './services/runtime'
 

@@ -1,32 +1,24 @@
 import { motion } from 'framer-motion'
-import { useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { Sidebar } from './Sidebar'
-import { Topbar } from './Topbar'
 import { OfflineBanner } from '../OfflineBanner'
+import { CommandHeader } from './CommandHeader'
+import { QuickActionRail } from './QuickActionRail'
 
 export function MainLayout() {
-  const [collapsed, setCollapsed] = useState(false)
-  const [mobileOpen, setMobileOpen] = useState(false)
   const { pathname } = useLocation()
 
   return (
-    <div className="app-shell">
-      <Sidebar
-        collapsed={collapsed}
-        mobileOpen={mobileOpen}
-        onCollapse={() => setCollapsed((value) => !value)}
-        onMobileClose={() => setMobileOpen(false)}
-      />
-      <div className={`main-column${collapsed ? ' main-column--wide' : ''}`}>
-        <Topbar onMobileMenu={() => setMobileOpen(true)} />
-        <OfflineBanner />
-        <main className="main-content">
+    <div className="fl-shell">
+      <CommandHeader />
+      <OfflineBanner />
+      <div className="fl-body">
+        <QuickActionRail />
+        <main className="fl-main">
           <motion.div
             animate={{ opacity: 1, y: 0 }}
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 8 }}
             key={pathname}
-            transition={{ duration: 0.24, ease: 'easeOut' }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
           >
             <Outlet />
           </motion.div>
