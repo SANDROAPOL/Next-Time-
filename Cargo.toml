@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/nt-core", "crates/nt-agent", "crates/nt-server", "frontend/src-tauri"]
 
 [workspace.package]
-version = "0.4.3"
+version = "0.4.4"
 edition = "2021"
 
 [workspace.dependencies]

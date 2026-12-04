@@ -32,16 +32,19 @@ jobs:
         working-directory: frontend
         run: npm ci
 
+      - name: Servidor central (nt-server.exe), va dentro del instalador
+        shell: bash
+        run: |
+          cargo build --release -p nt-server
+          mkdir -p frontend/src-tauri/binaries
+          cp target/release/nt-server.exe frontend/src-tauri/binaries/nt-server-x86_64-pc-windows-msvc.exe
+
       - name: Compilar la app y el instalador
         shell: bash
         working-directory: frontend
         run: |
           set -o pipefail
           npx tauri build 2>&1 | tee ../build.log
-
-      - name: Servidor central (nt-server.exe)
-        shell: bash
-        run: cargo build --release -p nt-server
 
       - name: Publicar en la release "tauri-latest"
         if: always()
