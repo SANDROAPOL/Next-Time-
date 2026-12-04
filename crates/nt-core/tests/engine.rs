@@ -442,3 +442,59 @@ fn time_parsing_with_offsets_matches_utc() {
     let mut db = fresh_db();
     assert_eq!(db.scalar_i64("SELECT COUNT(*) FROM clients", p![]).unwrap(), 4);
 }
+
+// ------------------------------------------------------------------ cierre automático a las 23:59
+#[test]
+fn forgotten_day_closes_at_2359_and_next_day_asks_for_dead_times() {
+    let mut db = fresh_db();
+    let (ana, carlos) = (u(&mut db, ANA), u(&mut db, CARLOS));
+    // Ana trabajó ayer, tuvo una pausa de 5 h y dejó un bloque sin cliente; nunca hizo el corte
+    let tl = Tl::new(YESTERDAY, "09:00", "olvido")
+        .add(30, "NOI.exe", NOI_BS, "", "")
+        .gap(5 * 60)
+        .add(20, "COI.exe", "Empresa 07 - PLANETA VERDE", "", "")
+        .add(10, "chrome.exe", "Portal Noticias", "", "https://noticias.ejemplo.mx/n");
+    S::ingest_events(&mut db, ANA, &tl.events).unwrap();
+    assert!(!store::is_day_closed(&mut db, ANA, YESTERDAY).unwrap());
+
+    // hoy: el día de ayer ya está cerrado a las 23:59 y le pide llenar lo pendiente
+    assert_eq!(S::pending_cut_days(&mut db, ANA, Some(TODAY)).unwrap(), vec![YESTERDAY]);
+    let closure = store::get_day_closure(&mut db, ANA, YESTERDAY).unwrap().unwrap();
+    assert!(closure["closed_at"].as_str().unwrap().starts_with(&format!("{YESTERDAY}T23:59:00")));
+    assert_eq!(closure["auto"], 1);
+    assert_eq!(closure["total_seconds"], 50 * 60, "lo que ya tenía cliente quedó confirmado");
+
+    let st = S::get_day_for_viewer(&mut db, &ana, ANA, YESTERDAY, Some(TODAY)).unwrap();
+    assert_eq!(st["closed"], true);
+    assert_eq!(st["auto_closed"], true);
+    assert_eq!(st["can_edit"], true, "todavía puede completar su día");
+    let dead = st["dead_times"].as_array().unwrap();
+    assert_eq!(dead.len(), 1);
+    assert_eq!(dead[0]["seconds"], 5 * 3600, "una pausa de 5 h también es tiempo muerto");
+
+    // el coordinador ya lo ve (está cerrado), pero no lo edita
+    let cv = S::get_day_for_viewer(&mut db, &carlos, ANA, YESTERDAY, Some(TODAY)).unwrap();
+    assert_eq!(cv["can_edit"], false);
+
+    // Ana llena su tiempo muerto y descarta lo personal; completa el corte
+    let dead_id = dead[0]["id"].as_i64().unwrap();
+    S::resolve_idle(&mut db, ANA, dead_id, "reassign", Some(RENACIDO), Some(C::LLAMADAS), Some("Visita al SAT"), &ana, Some(TODAY)).unwrap();
+    let unc = st["unclassified"][0]["id"].as_i64().unwrap();
+    S::discard(&mut db, ANA, &[unc], &ana, Some(TODAY)).unwrap();
+    let res = S::close_day_cut(&mut db, &ana, ANA, YESTERDAY, "Completado al día siguiente", Some(TODAY)).unwrap();
+    assert_eq!(res["total_seconds"], 50 * 60 + 5 * 3600);
+    assert_eq!(store::get_day_closure(&mut db, ANA, YESTERDAY).unwrap().unwrap()["auto"], 0);
+    assert!(S::pending_cut_days(&mut db, ANA, Some(TODAY)).unwrap().is_empty());
+
+    // ya completado, queda bloqueado como cualquier corte
+    let any = S::serialize_blocks(&mut db, ANA, YESTERDAY).unwrap()[0]["id"].as_i64().unwrap();
+    assert_eq!(status_of(S::set_total(&mut db, ANA, any, 60, None, false, &ana, Some(TODAY))), 403);
+}
+
+#[test]
+fn today_is_never_auto_closed() {
+    let mut db = fresh_db();
+    S::ingest_events(&mut db, ANA, &Tl::new(TODAY, "09:00", "hoy").add(30, "NOI.exe", NOI_BS, "", "").events).unwrap();
+    assert!(S::auto_close_overdue(&mut db, None, Some(TODAY)).unwrap().is_empty());
+    assert!(!store::is_day_closed(&mut db, ANA, TODAY).unwrap());
+}

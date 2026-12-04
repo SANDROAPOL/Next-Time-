@@ -134,7 +134,8 @@ fn migrate(db: &mut Db) -> R<()> {
              ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
              ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
              ALTER TABLE clients ADD COLUMN IF NOT EXISTS hourly_rate DOUBLE PRECISION NOT NULL DEFAULT 0;
-             ALTER TABLE idle_periods ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'agent';",
+             ALTER TABLE idle_periods ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'agent';
+             ALTER TABLE day_closures ADD COLUMN IF NOT EXISTS auto INTEGER NOT NULL DEFAULT 0;",
         )?;
     } else {
         let users = sqlite_cols(db, "users")?;
@@ -150,6 +151,9 @@ fn migrate(db: &mut Db) -> R<()> {
         }
         if !sqlite_cols(db, "clients")?.iter().any(|c| c == "hourly_rate") {
             db.batch("ALTER TABLE clients ADD COLUMN hourly_rate REAL NOT NULL DEFAULT 0")?;
+        }
+        if !sqlite_cols(db, "day_closures")?.iter().any(|c| c == "auto") {
+            db.batch("ALTER TABLE day_closures ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")?;
         }
         if !sqlite_cols(db, "idle_periods")?.iter().any(|c| c == "source") {
             db.batch("ALTER TABLE idle_periods ADD COLUMN source TEXT NOT NULL DEFAULT 'agent'")?;
@@ -438,6 +442,28 @@ pub fn get_day_closure(db: &mut Db, user_id: i64, day: &str) -> R<Option<Json>> 
         .map(|r| r.to_json()))
 }
 
+/// ¿El día se cerró solo a las 23:59 y aún le falta al usuario completarlo?
+pub fn is_auto_closed(db: &mut Db, user_id: i64, day: &str) -> R<bool> {
+    Ok(db
+        .one("SELECT auto FROM day_closures WHERE user_id = ? AND day = ?", p![user_id, day])?
+        .is_some_and(|r| r.i("auto") != 0))
+}
+
+/// Registra (o actualiza) el cierre del día. `auto`: cierre automático de las 23:59.
+#[allow(clippy::too_many_arguments)]
+pub fn record_day_closure_at(db: &mut Db, user_id: i64, day: &str, by: i64, total: i64, notes: &str, closed_at: &str, auto: bool) -> R<Json> {
+    db.exec(
+        "INSERT INTO day_closures(user_id, day, closed_at, closed_by, total_seconds, notes, auto)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, day) DO UPDATE SET closed_at = EXCLUDED.closed_at,
+             closed_by = EXCLUDED.closed_by, total_seconds = EXCLUDED.total_seconds, notes = EXCLUDED.notes,
+             auto = EXCLUDED.auto",
+        p![user_id, day, closed_at, by, total, notes, auto],
+    )?;
+    Ok(get_day_closure(db, user_id, day)?.unwrap_or(Json::Null))
+}
+
+/// Cierre hecho por una persona (corte manual o actualización de totales).
 pub fn record_day_closure(db: &mut Db, user_id: i64, day: &str, by: i64, total: i64, notes: &str) -> R<Json> {
     db.exec(
         "INSERT INTO day_closures(user_id, day, closed_at, closed_by, total_seconds, notes)

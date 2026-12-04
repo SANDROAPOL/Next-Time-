@@ -580,3 +580,24 @@ button.idle-option:hover:not(:disabled) {
 .site-row {
   grid-template-columns: 26px minmax(0, 1fr) auto;
 }
+
+/* ---------------------------------------------------------------- cierre automático 23:59 */
+.status-pill--auto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--warn);
+}
+
+.alert-banner--info {
+  border-color: color-mix(in srgb, var(--brand) 40%, transparent);
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+
+.alert-banner--info .alert-banner-copy {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}

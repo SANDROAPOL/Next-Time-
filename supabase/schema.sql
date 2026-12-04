@@ -155,6 +155,8 @@ CREATE TABLE IF NOT EXISTS meetings (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
 ALTER TABLE clients ADD COLUMN IF NOT EXISTS hourly_rate DOUBLE PRECISION NOT NULL DEFAULT 0;
+-- Cierre automático a las 23:59 (el usuario completa sus tiempos muertos al día siguiente)
+ALTER TABLE day_closures ADD COLUMN IF NOT EXISTS auto INTEGER NOT NULL DEFAULT 0;
 
 -- =============================================================================
 -- Índices

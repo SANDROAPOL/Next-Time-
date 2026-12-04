@@ -8,8 +8,8 @@ use crate::db::{Db, Row};
 use crate::error::{Error, R};
 use crate::p;
 use crate::store::{
-    self, audit, get_day_closure, get_user_by_id, is_day_closed, load_clients, load_learned_rules, load_users,
-    now_iso, record_day_closure, upsert_learned_rule, User,
+    self, audit, get_day_closure, get_user_by_id, is_auto_closed, is_day_closed, load_clients, load_learned_rules,
+    load_users, now_iso, record_day_closure_at, upsert_learned_rule, User,
 };
 use crate::time::{iso, now_local, parse_ts, seconds_between, today};
 use serde::Deserialize;
@@ -57,7 +57,8 @@ pub fn authorize_access(db: &mut Db, viewer: &User, target: i64, day: &str, writ
     let today = today_or(today);
     let closed = is_day_closed(db, target, day)?;
     if viewer.id == target {
-        let can_edit = !closed || viewer.role == "admin";
+        // un día cerrado solo a las 23:59 todavía se puede completar (tiempos muertos y pendientes)
+        let can_edit = !closed || viewer.role == "admin" || is_auto_closed(db, target, day)?;
         if write && !can_edit {
             return Err(Error::op("El corte de este día ya fue cerrado", 403));
         }
@@ -92,7 +93,16 @@ fn refresh_closure_if_closed(db: &mut Db, user_id: i64, day: &str, actor_id: i64
         .filter(|b| b["status"] == "confirmed")
         .map(|b| b["total_seconds"].as_i64().unwrap_or(0))
         .sum();
-    record_day_closure(db, user_id, day, actor_id, total, closure["notes"].as_str().unwrap_or(""))?;
+    record_day_closure_at(
+        db,
+        user_id,
+        day,
+        closure["closed_by"].as_i64().unwrap_or(actor_id),
+        total,
+        closure["notes"].as_str().unwrap_or(""),
+        closure["closed_at"].as_str().unwrap_or(&now_iso()),
+        closure["auto"].as_i64().unwrap_or(0) != 0,
+    )?;
     Ok(())
 }
 
@@ -351,21 +361,74 @@ pub fn pending_idles(db: &mut Db, user_id: i64, day: Option<&str>) -> R<Vec<Json
 }
 
 // ================================================================ Corte de Día y vistas por rol
-/// Días anteriores a hoy con actividad o pendientes sin Corte de Día.
-pub fn pending_cut_days(db: &mut Db, user_id: i64, today: Option<&str>) -> R<Vec<String>> {
+/// Hora de cierre automático de un día: `AAAA-MM-DDT23:59:00` en la zona local.
+fn end_of_day(day: &str) -> String {
+    use chrono::{Local, NaiveDate, TimeZone};
+    NaiveDate::parse_from_str(day, "%Y-%m-%d")
+        .ok()
+        .and_then(|d| Local.from_local_datetime(&d.and_hms_opt(23, 59, 0)?).earliest())
+        .map(|d| iso(&d.fixed_offset()))
+        .unwrap_or_else(|| format!("{day}T23:59:00"))
+}
+
+/// Cierra a las 23:59 los días anteriores a `today` que nadie cerró (todos los usuarios si
+/// `user_id` es None). Confirma lo que ya tiene cliente; tiempos muertos y bloques sin cliente
+/// quedan pendientes para que el usuario los llene al día siguiente.
+/// Se aplica en cuanto alguien consulta (aunque la computadora haya estado apagada a las 23:59).
+pub fn auto_close_overdue(db: &mut Db, user_id: Option<i64>, today: Option<&str>) -> R<Vec<(i64, String)>> {
     let t = today_or(today);
-    let rows = db.query(
-        "SELECT DISTINCT day FROM (
-             SELECT day FROM events WHERE user_id = ? AND day < ?
-             UNION SELECT day FROM blocks WHERE user_id = ? AND day < ? AND status = 'pending'
-             UNION SELECT day FROM idle_periods WHERE user_id = ? AND day < ? AND status = 'pending'
-         ) d ORDER BY day",
-        p![user_id, &t, user_id, &t, user_id, &t],
-    )?;
-    let mut out = Vec::new();
+    let sql = "SELECT DISTINCT user_id, day FROM (
+                   SELECT user_id, day FROM events WHERE day < ?
+                   UNION SELECT user_id, day FROM blocks WHERE day < ? AND status = 'pending'
+                   UNION SELECT user_id, day FROM idle_periods WHERE day < ? AND status = 'pending'
+               ) d";
+    let rows = match user_id {
+        Some(u) => db.query(&format!("{sql} WHERE user_id = ? ORDER BY day"), p![&t, &t, &t, u])?,
+        None => db.query(&format!("{sql} ORDER BY user_id, day"), p![&t, &t, &t])?,
+    };
+    let mut closed = Vec::new();
     for r in rows {
-        let d = r.s("day");
-        if !is_day_closed(db, user_id, &d)? {
+        let (uid, day) = (r.i("user_id"), r.s("day"));
+        if is_day_closed(db, uid, &day)? {
+            continue;
+        }
+        detect_dead_times(db, uid, &day)?;
+        let ts = now_iso();
+        db.exec(
+            "UPDATE blocks SET status = 'confirmed', touched = 1, confirmed_at = ?, updated_at = ?
+             WHERE user_id = ? AND day = ? AND status = 'pending' AND client_id IS NOT NULL",
+            p![&ts, &ts, uid, &day],
+        )?;
+        let total = sum_secs(serialize_blocks(db, uid, &day)?.iter().filter(|b| b["status"] == "confirmed"));
+        record_day_closure_at(db, uid, &day, uid, total, "Cierre automático a las 23:59", &end_of_day(&day), true)?;
+        audit(db, uid, "auto_close_day", json!({"day": day, "total_seconds": total}))?;
+        tracing::info!("día {day} del usuario {uid} cerrado automáticamente a las 23:59");
+        closed.push((uid, day));
+    }
+    Ok(closed)
+}
+
+fn has_pending(db: &mut Db, user_id: i64, day: &str) -> R<bool> {
+    Ok(db.scalar_i64(
+        "SELECT (SELECT COUNT(*) FROM idle_periods WHERE user_id = ? AND day = ? AND status = 'pending')
+              + (SELECT COUNT(*) FROM blocks WHERE user_id = ? AND day = ? AND status = 'pending')",
+        p![user_id, day, user_id, day],
+    )? > 0)
+}
+
+/// Días anteriores que el usuario debe completar: se cerraron solos a las 23:59 y todavía
+/// tienen tiempos muertos o bloques sin cliente por llenar.
+pub fn pending_cut_days(db: &mut Db, user_id: i64, today: Option<&str>) -> R<Vec<String>> {
+    auto_close_overdue(db, Some(user_id), today)?;
+    let t = today_or(today);
+    let days: Vec<String> = db
+        .query("SELECT day FROM day_closures WHERE user_id = ? AND auto = 1 AND day < ? ORDER BY day", p![user_id, &t])?
+        .iter()
+        .map(|r| r.s("day"))
+        .collect();
+    let mut out = Vec::new();
+    for d in days {
+        if has_pending(db, user_id, &d)? {
             out.push(d);
         }
     }
@@ -378,7 +441,8 @@ fn sum_secs<'a>(it: impl Iterator<Item = &'a Json>) -> i64 {
 
 pub fn day_cut_status(db: &mut Db, user_id: i64, day: &str) -> R<Json> {
     let closed = is_day_closed(db, user_id, day)?;
-    if !closed {
+    let auto = closed && is_auto_closed(db, user_id, day)?;
+    if !closed || auto {
         detect_dead_times(db, user_id, day)?;
     }
     let blocks = serialize_blocks(db, user_id, day)?;
@@ -405,8 +469,8 @@ pub fn day_cut_status(db: &mut Db, user_id: i64, day: &str) -> R<Json> {
     });
     Ok(json!({
         "user_id": user_id, "day": day, "blocks": blocks, "dead_times": dead, "idle": dead,
-        "unclassified": unclassified, "closed": closed, "closure": closure,
-        "can_close": !closed && reasons.is_empty(), "blocking_reasons": reasons, "totals": totals,
+        "unclassified": unclassified, "closed": closed, "auto_closed": auto, "closure": closure,
+        "can_close": (!closed || auto) && reasons.is_empty(), "blocking_reasons": reasons, "totals": totals,
     }))
 }
 
@@ -427,7 +491,8 @@ pub fn close_day_cut(db: &mut Db, actor: &User, target: i64, day: &str, notes: &
     }
     confirm_day(db, target, day, actor, today)?;
     let total: i64 = sum_secs(serialize_blocks(db, target, day)?.iter().filter(|b| b["status"] == "confirmed"));
-    let closure = record_day_closure(db, target, day, actor.id, total, notes)?;
+    // completar un día cerrado a las 23:59 lo convierte en un corte normal (ya bloqueado)
+    let closure = record_day_closure_at(db, target, day, actor.id, total, notes, &now_iso(), false)?;
     audit(db, actor.id, "close_day_cut", json!({"target_user_id": target, "day": day, "total_seconds": total, "notes": notes}))?;
     let mut out = closure.clone();
     if let Json::Object(m) = &mut out {
@@ -457,6 +522,7 @@ pub fn list_team_day_status(db: &mut Db, viewer: &User, day: &str, today: Option
         return Err(Error::op("Solo coordinadores y administradores pueden consultar el estado del equipo", 403));
     }
     let t = today_or(today);
+    auto_close_overdue(db, None, Some(&t))?;
     let mut out = Vec::new();
     for u in load_users(db, true)? {
         let closed = is_day_closed(db, u.id, day)?;
@@ -474,6 +540,7 @@ pub fn list_team_day_status(db: &mut Db, viewer: &User, day: &str, today: Option
         out.push(json!({
             "user_id": u.id, "username": u.username, "name": u.name, "role": u.role, "day": day,
             "closed": closed, "closed_at": closure.as_ref().map(|c| c["closed_at"].clone()),
+            "auto_closed": closure.as_ref().is_some_and(|c| c["auto"].as_i64() == Some(1)),
             "can_inspect": can_inspect, "can_edit": can_edit,
             "total_seconds": total, "confirmed_seconds": confirmed,
         }));
@@ -927,6 +994,7 @@ fn confirmed_rows(db: &mut Db, from: &str, to: &str, user_id: Option<i64>) -> R<
 
 /// Horas y costo confirmados por cliente y proceso.
 pub fn report(db: &mut Db, from: &str, to: &str, user_id: Option<i64>) -> R<Vec<Json>> {
+    auto_close_overdue(db, None, None)?;
     let mut agg: BTreeMap<(String, String), (i64, f64, bool)> = BTreeMap::new();
     for r in confirmed_rows(db, from, to, user_id)? {
         let secs = (r.i("auto") + r.i("adjustment_seconds")).max(0);
@@ -945,6 +1013,7 @@ pub fn report(db: &mut Db, from: &str, to: &str, user_id: Option<i64>) -> R<Vec<
 
 /// Ingreso (horas × tarifa del cliente), costo (horas × costo del contador) y margen por cliente.
 pub fn profitability(db: &mut Db, from: &str, to: &str, user_id: Option<i64>) -> R<Vec<Json>> {
+    auto_close_overdue(db, None, None)?;
     let mut agg: Vec<(String, i64, f64, f64)> = Vec::new();
     for r in confirmed_rows(db, from, to, user_id)? {
         let secs = (r.i("auto") + r.i("adjustment_seconds")).max(0);

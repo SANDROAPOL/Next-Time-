@@ -26,7 +26,6 @@ export function SettingsPage() {
   const [idleThreshold, setIdleThreshold] = useState('5')
   const [contextWindow, setContextWindow] = useState('5')
   const [deadTimeMin, setDeadTimeMin] = useState('10')
-  const [maxIdle, setMaxIdle] = useState('240')
   const [rules, setRules] = useState<LearnedRule[]>([])
   const [clients, setClients] = useState<Client[]>([])
   const [loading, setLoading] = useState(true)
@@ -47,7 +46,6 @@ export function SettingsPage() {
       setIdleThreshold(settingsRes.idle_threshold_minutes || '5')
       setContextWindow(settingsRes.context_window_minutes || '5')
       setDeadTimeMin(settingsRes.dead_time_min_minutes || '10')
-      setMaxIdle(settingsRes.max_recoverable_idle_minutes || '240')
       setRules(rulesRes)
       setClients(clientsRes)
     } finally {
@@ -67,7 +65,6 @@ export function SettingsPage() {
         idle_threshold_minutes: Number(idleThreshold),
         context_window_minutes: Number(contextWindow),
         dead_time_min_minutes: Number(deadTimeMin),
-        max_recoverable_idle_minutes: Number(maxIdle),
       })
       addToast({ kind: 'success', title: 'Configuración actualizada' })
       await load()
@@ -103,7 +100,7 @@ export function SettingsPage() {
                 <h3>Parámetros del motor</h3>
                 <p>
                   {isAdmin
-                    ? 'Valores globales aplicados al algoritmo y al corte de día.'
+                    ? 'Valores globales del motor. Si alguien no hace su Corte de Día, el día se cierra solo a las 23:59 y se completa al día siguiente.'
                     : 'Solo el Administrador puede modificar estos umbrales.'}
                 </p>
               </div>
@@ -139,15 +136,7 @@ export function SettingsPage() {
                   type="number"
                   value={deadTimeMin}
                 />
-                <GlassInput
-                  disabled={!isAdmin}
-                  label="Tope inactividad recuperable (min)"
-                  max={720}
-                  min={30}
-                  onChange={(e) => setMaxIdle(e.target.value)}
-                  type="number"
-                  value={maxIdle}
-                />
+
               </div>
               {isAdmin && (
                 <div className="modal-actions">

@@ -5,8 +5,10 @@
 //! * Mismo proceso/título/archivo/URL = mismo evento; se corta cada 5 min y a medianoche.
 //! * Inactividad ≥ umbral: el reloj se detiene en el último momento con actividad real.
 //! * Microcorte RDP (< 2 min): se reanuda en silencio.
-//! * Pausa de 2 min a 4 h el mismo día: periodo recuperable y aviso (popup) al regresar.
-//! * Más de 4 h o cambio de día: se descarta como fin de jornada y se pide el Corte de Día.
+//! * Pausa (desde 2 min en RDP o desde el umbral de inactividad) dentro del mismo día, dure lo
+//!   que dure: tiempo muerto y aviso (popup) al regresar.
+//! * Cambio de día: el día anterior terminó (se cierra solo a las 23:59 si nadie hizo el corte)
+//!   y al día siguiente se pide llenar sus tiempos muertos.
 
 use crate::collector::{Collector, WindowInfo};
 use crate::queue::Queue;
@@ -24,7 +26,6 @@ pub struct AgentConfig {
     pub sample_seconds: f64,
     pub idle_threshold_seconds: f64,
     pub rdp_microcut_seconds: f64,
-    pub max_recoverable_idle_seconds: f64,
     /// Procesos privados (gestores de contraseñas, banca): se registran sin título ni ruta.
     pub private_processes: HashSet<String>,
 }
@@ -35,7 +36,6 @@ impl Default for AgentConfig {
             sample_seconds: 2.0,
             idle_threshold_seconds: 5.0 * 60.0,
             rdp_microcut_seconds: 120.0,
-            max_recoverable_idle_seconds: 4.0 * 3600.0,
             private_processes: ["1password.exe", "keepass.exe", "bitwarden.exe"].iter().map(|s| s.to_string()).collect(),
         }
     }
@@ -321,8 +321,8 @@ impl Agent {
             tracing::info!("microcorte RDP de {delta:.0}s ignorado");
             return Ok(PauseOutcome::Microcut);
         }
-        if delta > self.cfg.max_recoverable_idle_seconds || start.date_naive() != end.date_naive() {
-            tracing::info!("pausa larga o cambio de día ({delta:.0}s): fin de jornada");
+        if start.date_naive() != end.date_naive() {
+            tracing::info!("cambio de día ({start} -> {end}): fin de jornada");
             self.last_active_date = end.date_naive();
             self.check_cut_after_sync = true;
             return Ok(PauseOutcome::Cutoff);
@@ -424,7 +424,6 @@ pub fn config_from_settings(settings: &std::collections::BTreeMap<String, String
     AgentConfig {
         sample_seconds: f("sample_seconds", 2.0).clamp(1.0, 30.0),
         idle_threshold_seconds: f("idle_threshold_minutes", 5.0) * 60.0,
-        max_recoverable_idle_seconds: f("max_recoverable_idle_minutes", 240.0) * 60.0,
         ..AgentConfig::default()
     }
 }

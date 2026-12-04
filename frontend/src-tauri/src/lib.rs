@@ -209,9 +209,6 @@ fn resolve_user(shared: &Shared, token: &str) -> Option<(i64, AgentConfig)> {
     if let Some(m) = cfg["idle_threshold_minutes"].as_f64() {
         ac.idle_threshold_seconds = m * 60.0;
     }
-    if let Some(m) = cfg["max_recoverable_idle_minutes"].as_f64() {
-        ac.max_recoverable_idle_seconds = m * 60.0;
-    }
     Some((me["id"].as_i64()?, ac))
 }
 

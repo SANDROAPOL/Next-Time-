@@ -323,7 +323,12 @@ export function WorkspacePage() {
           >
             Actualizar
           </GlassButton>
-          {dayData?.closed ? (
+          {dayData?.auto_closed ? (
+            <span className="status-pill status-pill--auto">
+              <Lock aria-hidden="true" size={13} />
+              Cerrado 23:59 · por completar
+            </span>
+          ) : dayData?.closed ? (
             <span className="status-pill status-pill--closed">
               <Lock aria-hidden="true" size={13} />
               Corte cerrado
@@ -342,7 +347,8 @@ export function WorkspacePage() {
             <div className="alert-banner-copy">
               <AlertTriangle aria-hidden="true" size={18} />
               <span>
-                Tienes <strong>{pendingCuts.length}</strong> corte(s) de día anterior(es) pendiente(s):
+                {pendingCuts.length === 1 ? 'Un día anterior se cerró solo' : `${pendingCuts.length} días anteriores se cerraron solos`} a
+                las 23:59. Llena tus tiempos muertos y completa el corte:
               </span>
             </div>
             <div className="alert-banner-chips">
@@ -357,6 +363,19 @@ export function WorkspacePage() {
                 </GlassButton>
               ))}
             </div>
+          </div>
+        </GlassCard>
+      )}
+
+      {dayData?.auto_closed && (
+        <GlassCard className="alert-banner alert-banner--info" padding="sm">
+          <div className="alert-banner-copy">
+            <Lock aria-hidden="true" size={18} />
+            <span>
+              Este día no se cerró a tiempo y se cerró automáticamente a las <strong>23:59</strong>. Lo que ya tenía
+              cliente quedó confirmado; justifica los tiempos muertos y los bloques sin cliente, y luego pulsa{' '}
+              <strong>Completar corte</strong>.
+            </span>
           </div>
         </GlassCard>
       )}
@@ -537,7 +556,7 @@ export function WorkspacePage() {
                 >
                   Confirmar todo
                 </GlassButton>
-                {!dayData.closed && (
+                {(!dayData.closed || dayData.auto_closed) && (
                   <GlassButton
                     disabled={!dayData.can_close || busy}
                     icon={<Lock aria-hidden="true" size={14} />}
@@ -545,13 +564,13 @@ export function WorkspacePage() {
                     size="sm"
                     variant="primary"
                   >
-                    Cerrar corte de día
+                    {dayData.auto_closed ? 'Completar corte' : 'Cerrar corte de día'}
                   </GlassButton>
                 )}
               </div>
             </div>
 
-            {dayData.blocking_reasons.length > 0 && !dayData.closed && (
+            {dayData.blocking_reasons.length > 0 && (!dayData.closed || dayData.auto_closed) && (
               <div className="blocking-reasons">
                 {dayData.blocking_reasons.map((reason) => (
                   <span key={reason}>• {reason}</span>

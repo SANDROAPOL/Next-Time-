@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS day_closures (
     closed_by INTEGER NOT NULL REFERENCES users(id),
     total_seconds INTEGER NOT NULL DEFAULT 0,
     notes TEXT NOT NULL DEFAULT '',
+    auto INTEGER NOT NULL DEFAULT 0,
     UNIQUE(user_id, day)
 );
 CREATE INDEX IF NOT EXISTS ix_day_closures_user_day ON day_closures(user_id, day);

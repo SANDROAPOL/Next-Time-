@@ -4,7 +4,8 @@
 //! * Aquí se aplica el contexto temporal y se agrupan los eventos por la llave
 //!   [Usuario]+[Fecha]+[Cliente]+[Proceso].
 //! * Los bloques que el usuario ya tocó quedan congelados: la reconstrucción nunca los rompe.
-//! * `detect_dead_times` registra los huecos sin actividad para justificarlos en el Corte de Día.
+//! * `detect_dead_times` registra los huecos sin actividad del día (sin importar su duración)
+//!   para justificarlos en el Corte de Día.
 
 use crate::classifier::{self as C};
 use crate::db::Db;
@@ -294,7 +295,6 @@ pub fn rebuild_day(db: &mut Db, user_id: i64, day: &str) -> R<()> {
 pub fn detect_dead_times(db: &mut Db, user_id: i64, day: &str) -> R<Vec<Json>> {
     let settings = get_settings(db)?;
     let min_sec = setting_f64(&settings, "dead_time_min_minutes", 10.0) * 60.0;
-    let max_sec = setting_f64(&settings, "max_recoverable_idle_minutes", 240.0) * 60.0;
 
     let ev_rows = db.query(
         "SELECT start_ts, end_ts FROM events WHERE user_id = ? AND day = ? ORDER BY start_ts, end_ts, id",
@@ -314,7 +314,8 @@ pub fn detect_dead_times(db: &mut Db, user_id: i64, day: &str) -> R<Vec<Json>> {
             let next_start = parse_ts(&next_start_str);
             let cur_end = parse_ts(&cur_end_str);
             let gap_sec = (next_start - prev_end).num_milliseconds() as f64 / 1000.0;
-            if min_sec <= gap_sec && gap_sec <= max_sec {
+            // cualquier hueco dentro del día cuenta, dure lo que dure (el día termina a las 23:59)
+            if min_sec <= gap_sec {
                 let overlaps = existing.iter().any(|(s, e)| prev_end < *e && *s < next_start);
                 if !overlaps {
                     let agent_idle_id = format!("gap-{day}-{prev_end_str}-{next_start_str}");

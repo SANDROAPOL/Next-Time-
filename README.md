@@ -24,7 +24,8 @@
 * **Windows y macOS**: en macOS lee app, título, documento (AXDocument), URL de Chrome/Safari/Edge/Brave e inactividad (`ioreg`); pide permisos de Accesibilidad y Automatización.
 * **Corte de Día** pendiente: abre la ventana completa al día siguiente.
 * En servidores RDP cada sesión usa su propia API local (puerto aleatorio) y su propia cola cifrada.
-* **Escritorio remoto**: si la sesión solo se desconecta, la app sigue corriendo y detiene el reloj (< 2 min se ignora, 2 min–4 h pregunta qué hiciste, > 4 h o cambio de día = fin de jornada). Si el usuario **cierra sesión o apaga**, el agente guarda un *último latido* cada 2 s: al volver a entrar recupera lo que faltaba guardar y aplica las mismas reglas al tiempo fuera.
+* **Escritorio remoto**: si la sesión solo se desconecta, la app sigue corriendo y detiene el reloj (< 2 min se ignora; más tiempo dentro del mismo día, dure lo que dure, es tiempo muerto y se pregunta qué hiciste; el cambio de día termina la jornada). Si el usuario **cierra sesión o apaga**, el agente guarda un *último latido* cada 2 s: al volver a entrar recupera lo que faltaba guardar y aplica las mismas reglas al tiempo fuera.
+* **Cierre automático a las 23:59**: si nadie hizo el Corte de Día, el día se cierra solo con fecha de las 23:59 (se confirma lo que ya tiene cliente). Al día siguiente la app pide llenar los tiempos muertos y bloques sin cliente de ese día; al terminar, *Completar corte* lo deja bloqueado. Si el equipo estaba apagado a esa hora, el cierre se aplica al volver a abrir.
 * Muestreo cada 2 s (configurable). Ruta y URL se leen al cambiar de ventana o de título; en navegadores la URL se vuelve a leer cada 10 s.
 
 Configuración en `%APPDATA%\mx.nexttime.app\config.json`:

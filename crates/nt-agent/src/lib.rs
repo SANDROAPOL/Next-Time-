@@ -178,7 +178,9 @@ mod tests {
         r.adv(5 * 3600);
         r.fake.lock().unwrap().paused = false;
         r.tick();
-        assert_eq!(r.idles().len(), 1, "una pausa de 5 h no crea inactividad");
+        let idles = r.idles();
+        assert_eq!(idles.len(), 2, "una pausa de 5 h el mismo día también es tiempo muerto");
+        assert_eq!(secs(&idles[1]), 5 * 3600);
 
         // olvida cerrar sesión: 18:02 -> 08:30 del día siguiente
         r.set("2026-11-24T18:00:00-06:00");
@@ -191,7 +193,7 @@ mod tests {
         r.tick();
         r.fake.lock().unwrap().idle = 0.0;
         r.tick();
-        assert_eq!(r.idles().len(), 1);
+        assert_eq!(r.idles().len(), 2, "la noche no es tiempo muerto");
         // la noche no se registra: ningún evento termina después de las 18:02 ni cruza el día
         assert!(r.events().iter().all(|e| e["end"].as_str().unwrap() <= "2026-11-24T18:02:00-06:00"));
         assert!(r.agent.wants_sync());

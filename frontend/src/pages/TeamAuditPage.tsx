@@ -190,7 +190,12 @@ export function TeamAuditPage() {
                       <span className="badge-pill">{m.role}</span>
                     </td>
                     <td>
-                      {m.closed ? (
+                      {m.auto_closed ? (
+                        <span className="status-pill status-pill--auto">
+                          <Lock aria-hidden="true" size={12} />
+                          Cerrado 23:59
+                        </span>
+                      ) : m.closed ? (
                         <span className="status-pill status-pill--closed">
                           <Lock aria-hidden="true" size={12} />
                           Cerrado

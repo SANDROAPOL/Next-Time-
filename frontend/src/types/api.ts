@@ -153,6 +153,8 @@ export interface DaySummaryResponse {
   idle: IdlePeriod[]
   unclassified: TimeBlock[]
   closed: boolean
+  /** El día se cerró solo a las 23:59 y el usuario aún debe completarlo. */
+  auto_closed?: boolean
   closure: DayClosure | null
   blocking_reasons: string[]
   can_close: boolean
@@ -178,6 +180,7 @@ export interface TeamDayMember {
   role: UserRole
   day: string
   closed: boolean
+  auto_closed?: boolean
   closed_at: string | null
   can_inspect: boolean
   can_edit: boolean

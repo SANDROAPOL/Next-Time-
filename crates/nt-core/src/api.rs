@@ -318,7 +318,6 @@ async fn agent_config(State(st): State<St>, h: HeaderMap) -> Res {
             "idle_threshold_minutes": n("idle_threshold_minutes", 5.0),
             "sample_seconds": n("sample_seconds", 2.0),
             "dead_time_min_minutes": n("dead_time_min_minutes", 10.0),
-            "max_recoverable_idle_minutes": n("max_recoverable_idle_minutes", 240.0),
         }))
     })
     .await
